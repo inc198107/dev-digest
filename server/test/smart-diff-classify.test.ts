@@ -31,6 +31,15 @@ const BOILERPLATE: Row[] = [
   ['client/public/lib/app.min.js', 'boilerplate'],
   ['server/src/db/migrations/meta/_journal.json', 'boilerplate'],
   ['server/src/db/migrations/meta/0001_snapshot.json', 'boilerplate'],
+  ['Gemfile.lock', 'boilerplate'],
+  ['composer.lock', 'boilerplate'],
+  ['flake.lock', 'boilerplate'],
+  ['go.sum', 'boilerplate'],
+  ['services/api/go.sum', 'boilerplate'],
+  ['client/.next/server/app.js', 'boilerplate'],
+  ['coverage/lcov.info', 'boilerplate'],
+  ['client/node_modules/x/index.js', 'boilerplate'],
+  ['public/app.js.map', 'boilerplate'],
 ];
 
 const TESTS: Row[] = [
@@ -49,6 +58,9 @@ const TESTS: Row[] = [
   ['server/src/__tests__/setup.ts', 'tests'],
   ['e2e/flows/import-pr.json', 'tests'],
   ['e2e/run.mjs', 'tests'],
+  ['server/src/__mocks__/github.ts', 'tests'],
+  ['client/src/__mocks__/api.ts', 'tests'],
+  ['server/fixtures/pr.json', 'tests'],
 ];
 
 const WIRING: Row[] = [
@@ -72,6 +84,11 @@ const WIRING: Row[] = [
   ['.github/CODEOWNERS', 'wiring'],
   ['.claude/settings.json', 'wiring'],
   ['.claude/agents/implementer.md', 'wiring'],
+  ['.prettierrc', 'wiring'],
+  ['client/.prettierrc.json', 'wiring'],
+  ['pnpm-workspace.yaml', 'wiring'],
+  ['client/pnpm-workspace.yaml', 'wiring'],
+  ['.vscode/settings.json', 'wiring'],
 ];
 
 const DOCS: Row[] = [
@@ -85,6 +102,10 @@ const DOCS: Row[] = [
   ['CHANGELOG.md', 'docs'],
   ['CHANGELOG', 'docs'],
   ['LICENSE', 'docs'],
+  ['README.txt', 'docs'],
+  ['server/README.rst', 'docs'],
+  ['CHANGELOG.rst', 'docs'],
+  ['LICENSE.txt', 'docs'],
   ['specs/_TEMPLATE.md', 'docs'],
   ['server/specs/feature.txt', 'docs'],
 ];
@@ -94,6 +115,8 @@ const CORE: Row[] = [
   ['client/src/app/page.tsx', 'core'],
   ['server/src/modules/pulls/patch-size.ts', 'core'],
   ['reviewer-core/src/score.ts', 'core'],
+  ['src/map.ts', 'core'],
+  ['server/src/readmeParser.ts', 'core'],
 ];
 
 /**

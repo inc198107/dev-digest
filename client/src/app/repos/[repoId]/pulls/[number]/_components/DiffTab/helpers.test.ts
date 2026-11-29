@@ -48,6 +48,11 @@ describe("pickLatestReviewPerAgent", () => {
     ]);
     expect(out.map((r) => r.id)).toEqual(["new"]);
   });
+
+  it("skips reviews without an agent", () => {
+    const out = pickLatestReviewPerAgent([review("anon", null), review("a", "a1")]);
+    expect(out.map((r) => r.id)).toEqual(["a"]);
+  });
 });
 
 describe("diffFindings", () => {

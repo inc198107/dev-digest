@@ -41,22 +41,22 @@ export const DOCS_DIRS: readonly string[] = ['docs', 'specs'];
 export const SMART_DIFF_RULES: readonly SmartDiffRule[] = [
   {
     role: 'boilerplate',
-    names: ['yarn.lock', 'cargo.lock', 'pnpm-lock.yaml', 'package-lock.json', 'poetry.lock', 'composer.lock'],
-    dirs: ['dist', 'build', '__snapshots__'],
+    names: ['yarn.lock', 'cargo.lock', 'pnpm-lock.yaml', 'package-lock.json', 'poetry.lock', 'composer.lock', 'go.sum'],
+    dirs: ['dist', 'build', '__snapshots__', '.next', 'coverage', 'node_modules'],
     pathContains: ['/migrations/meta/'],
-    nameSuffixes: ['.snap', '.min.js', '.min.css'],
+    nameSuffixes: ['.snap', '.min.js', '.min.css', '.lock', '.map'],
     nameContains: ['.generated.'],
   },
   {
     role: 'tests',
-    dirs: ['test', 'tests', '__tests__', 'e2e'],
+    dirs: ['test', 'tests', '__tests__', 'e2e', '__mocks__', 'fixtures'],
     nameContains: ['.test.', '.spec.'],
   },
   {
     role: 'wiring',
-    dirs: ['.claude', '.github'],
-    names: ['package.json', 'dockerfile'],
-    namePrefixes: ['index.', 'tsconfig', '.eslintrc', '.env', 'docker-compose'],
+    dirs: ['.claude', '.github', '.vscode'],
+    names: ['package.json', 'dockerfile', 'pnpm-workspace.yaml'],
+    namePrefixes: ['index.', 'tsconfig', '.eslintrc', '.prettierrc', '.env', 'docker-compose'],
     nameContains: ['.config.'],
   },
   {
@@ -64,5 +64,6 @@ export const SMART_DIFF_RULES: readonly SmartDiffRule[] = [
     dirs: DOCS_DIRS,
     nameSuffixes: ['.md', '.mdx', '.rst'],
     names: ['readme', 'changelog', 'license', 'licence', 'notice', 'contributing'],
+    namePrefixes: ['readme.', 'changelog.', 'license.', 'licence.'],
   },
 ];

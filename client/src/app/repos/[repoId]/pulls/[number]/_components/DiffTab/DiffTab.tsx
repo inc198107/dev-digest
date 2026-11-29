@@ -84,7 +84,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
         setShowComments(true); // a just-posted comment shouldn't stay hidden
         return res;
       } catch (err) {
-        notify.error(err instanceof Error ? err.message : "Couldn't post the comment to GitHub.");
+        notify.error(err instanceof Error ? err.message : t("smartDiff.postCommentFailed"));
         throw err;
       }
     },
@@ -109,13 +109,16 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
                 icon={showComments ? "EyeOff" : "Eye"}
                 onClick={() => setShowComments((v) => !v)}
               >
-                {showComments ? "Hide comments" : "Show comments"} ({commentCount + findings.length})
+                {t("smartDiff.commentsToggle", {
+                  label: showComments ? t("smartDiff.hideComments") : t("smartDiff.showComments"),
+                  count: commentCount + findings.length,
+                })}
               </Button>
             )}
           </div>
         }
       >
-        {showSmart ? t("smartDiff.groupedByRole") : "Files changed"} · {t("smartDiff.filesCount", { count: filesCount })}
+        {showSmart ? t("smartDiff.groupedByRole") : t("smartDiff.filesChanged")} · {t("smartDiff.filesCount", { count: filesCount })}
       </SectionLabel>
       {!hasReview && <p style={s.note}>{t("smartDiff.noReviewYet")}</p>}
       {showSmart ? (

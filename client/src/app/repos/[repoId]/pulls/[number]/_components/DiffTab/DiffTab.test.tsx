@@ -1,7 +1,7 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { PrFile, ReviewRecord, SmartDiffResponse } from "@devdigest/shared";
+import type { FindingRecord, PrFile, ReviewRecord, SmartDiffResponse } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
 import shellMessages from "../../../../../../../../messages/en/shell.json";
 
@@ -10,17 +10,23 @@ const state: { reviews: ReviewRecord[]; smart: SmartDiffResponse | undefined } =
   smart: undefined,
 };
 
+const mutate = vi.fn();
+
 vi.mock("../../../../../../../lib/hooks/reviews", () => ({
   usePrComments: () => ({ data: [] }),
   usePrReviews: () => ({ data: state.reviews }),
   useSmartDiff: () => ({ data: state.smart }),
   useCreatePrComment: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useFindingAction: () => ({ mutate: vi.fn(), isPending: false }),
+  useFindingAction: () => ({ mutate, isPending: false }),
 }));
 
 import { DiffTab } from "./DiffTab";
 
 afterEach(cleanup);
+beforeEach(() => {
+  mutate.mockClear();
+  state.reviews = [];
+});
 
 const paths = ["src/core.ts", "src/core.test.ts", "src/index.ts", "README.md", "pnpm-lock.yaml"];
 const files: PrFile[] = [...paths].reverse().map((path) => ({
@@ -44,6 +50,23 @@ const smart = {
   split_suggestion: { too_big: false, total_lines: 5, proposed_splits: [] },
 } as SmartDiffResponse;
 
+/** Builds a review of one agent carrying the given findings. */
+function reviewWith(findings: FindingRecord[]): ReviewRecord {
+  return {
+    id: "rv1",
+    pr_id: "pr1",
+    agent_id: "a1",
+    run_id: null,
+    kind: "review",
+    verdict: null,
+    summary: null,
+    score: null,
+    model: null,
+    created_at: "2026-01-01",
+    findings,
+  } as unknown as ReviewRecord;
+}
+
 /** Mounts the tab with intl messages for the tab and the viewer. */
 function mount() {
   render(
@@ -65,8 +88,8 @@ describe("DiffTab", () => {
       labels.findIndex((x) => x.includes(l)),
     );
     expect(order.every((i) => i >= 0)).toBe(true);
-    expect(screen.getAllByText("1 files")).toHaveLength(5);
-    const all = screen.getAllByRole("button", { name: /files$/ });
+    expect(screen.getAllByText("1 file")).toHaveLength(5);
+    const all = screen.getAllByRole("button", { name: /file$/ });
     expect(all.map((b) => b.textContent)).toEqual([
       expect.stringContaining("Core"),
       expect.stringContaining("Tests"),
@@ -101,5 +124,57 @@ describe("DiffTab", () => {
     state.reviews = [];
     mount();
     expect(screen.getByText(/No review yet/)).toBeInTheDocument();
+  });
+
+  it("restores the grouped view when going back to Smart order", () => {
+    state.smart = smart;
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Original order" }));
+    expect(screen.queryByRole("button", { name: /Core/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Smart order" }));
+    expect(screen.getByRole("button", { name: /Core/ })).toBeInTheDocument();
+    expect(screen.getByText(/grouped by role/)).toBeInTheDocument();
+  });
+
+  it("shows the files-with-findings counter on a group with finding lines", () => {
+    state.smart = {
+      ...smart,
+      groups: [
+        {
+          role: "core",
+          files: [{ path: "src/core.ts", additions: 1, deletions: 0, finding_lines: [1] }],
+        },
+      ],
+    } as SmartDiffResponse;
+    state.reviews = [reviewWith([])];
+    mount();
+    expect(screen.getByLabelText("1 file with findings")).toHaveTextContent("1");
+  });
+
+  it("sends accept and dismiss for a finding card shown in the diff", () => {
+    state.smart = smart;
+    state.reviews = [
+      reviewWith([
+        {
+          id: "f1",
+          severity: "WARNING",
+          category: "bug",
+          title: "Bad",
+          file: "src/core.ts",
+          start_line: 1,
+          end_line: 1,
+          rationale: "r",
+          confidence: 0.9,
+          review_id: "rv1",
+          accepted_at: null,
+          dismissed_at: null,
+        } as FindingRecord,
+      ]),
+    ];
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    expect(mutate).toHaveBeenCalledWith({ findingId: "f1", action: "accept", prId: "pr1" });
+    fireEvent.click(screen.getByRole("button", { name: /Dismiss/ }));
+    expect(mutate).toHaveBeenCalledWith({ findingId: "f1", action: "dismiss", prId: "pr1" });
   });
 });

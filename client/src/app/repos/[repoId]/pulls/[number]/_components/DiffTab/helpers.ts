@@ -4,16 +4,15 @@ import { SEVERITY_LABEL_KEY } from "./constants";
 /**
  * Latest `kind === 'review'` review per agent (same rule as the server's `latest-reviews.ts`).
  * @param reviews Reviews, newest first.
- * @returns At most one review per `agent_id`.
+ * @returns At most one review per `agent_id`; reviews without an agent are skipped.
  */
 export function pickLatestReviewPerAgent(reviews: ReviewRecord[]): ReviewRecord[] {
   const seen = new Set<string>();
   const out: ReviewRecord[] = [];
   for (const r of reviews) {
-    if (r.kind !== "review") continue;
-    const agent = r.agent_id ?? "";
-    if (seen.has(agent)) continue;
-    seen.add(agent);
+    if (r.kind !== "review" || r.agent_id === null) continue;
+    if (seen.has(r.agent_id)) continue;
+    seen.add(r.agent_id);
     out.push(r);
   }
   return out;

@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
-import { s } from "../DiffTab/styles";
+import { s } from "./styles";
 
 interface RoleGroupHeaderProps {
   label: string;

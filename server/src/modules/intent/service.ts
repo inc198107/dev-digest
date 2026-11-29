@@ -146,7 +146,7 @@ export class IntentService {
    */
   async get(workspaceId: string, prId: string, ctx: IntentContext): Promise<PrIntentRecord> {
     const loaded = await this.requirePull(workspaceId, prId);
-    const stored = await this.deps.store.get(prId, workspaceId);
+    const stored = await this.deps.store.get(workspaceId, prId);
     if (stored) return { ...stored, stale: stored.head_sha !== loaded.pull.headSha };
     return { ...(await this.computeShared(workspaceId, prId, loaded, ctx)), stale: false };
   }
@@ -175,7 +175,7 @@ export class IntentService {
   async forReview(workspaceId: string, prId: string, ctx: IntentContext): Promise<IntentForReview | null> {
     try {
       const loaded = await this.requirePull(workspaceId, prId);
-      const stored = await this.deps.store.get(prId, workspaceId);
+      const stored = await this.deps.store.get(workspaceId, prId);
       const fresh = stored && stored.head_sha === loaded.pull.headSha ? stored : undefined;
       const record = fresh ?? (await this.computeShared(workspaceId, prId, loaded, ctx));
       return {
@@ -327,7 +327,7 @@ export class IntentService {
       cost_usd: result.costUsd,
       computed_at: this.deps.now().toISOString(),
     };
-    await this.deps.store.upsert(prId, record, workspaceId);
+    await this.deps.store.upsert(workspaceId, prId, record);
 
     const classifierChars = messages.reduce((n, m) => n + m.content.length, 0);
     this.deps.promptLog.log(

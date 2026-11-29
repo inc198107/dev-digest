@@ -9,11 +9,11 @@ map; the behaviour lives in each agent file.
 
 | Agent | Role | Model | Tools / permissions | Input | Output |
 |---|---|---|---|---|---|
-| [researcher](researcher.md) | Answers one question with cited evidence | sonnet | `Read, Glob, Grep, Bash, WebSearch, WebFetch`; read-only by instruction (has Bash) | a concrete question | cited report with a "not found" list |
+| [researcher](researcher.md) | Answers one question with cited evidence | sonnet | `Read, Glob, Grep, WebSearch, WebFetch`; read-only enforced by the allowlist (no Bash) | a concrete question | cited report with a "not found" list |
 | [planner](planner.md) | Maps work to modules, writes the Development Plan | opus | `Read, Glob, Grep, Bash, Agent, Write`; writes only `docs/plans/` by instruction; preloads `onion-architecture`, `frontend-ui-architecture` | feature / bug request, research report | `docs/plans/<feature>.md` |
 | [implementer](implementer.md) | Implements ONE task inside its owned paths | sonnet | `Read, Glob, Grep, Edit, Write, Bash, Skill`; write access; preloads the two architecture skills | one task of the plan | code + report (files, checks, acceptance) |
 | [architecture-reviewer](architecture-reviewer.md) | Audits the diff against documented architecture | sonnet | `Read, Glob, Grep` only; read-only enforced by the allowlist; preloads the two architecture skills | changed-file list | findings + PASS/FAIL |
-| [plan-verifier](plan-verifier.md) | Traceability matrix requirement -> evidence | sonnet | `Read, Glob, Grep, Bash`; read-only by instruction (Bash runs existing checks) | plan/spec + changed-file list | matrix PASS/PARTIAL/MISSING + gaps |
+| [plan-verifier](plan-verifier.md) | Traceability matrix requirement -> evidence | sonnet | `Read, Glob, Grep, Bash`; read-only enforced by a PreToolUse hook (`hooks/read-only-bash.mjs`) with a command allowlist | plan/spec + changed-file list | matrix PASS/PARTIAL/MISSING + gaps |
 
 ## Pipeline
 
@@ -60,7 +60,7 @@ Sources: S1 "Subagents" https://code.claude.com/docs/en/sub-agents; S2 "Best pra
 
 ## Known limits
 
-- Planner's "write only `docs/plans/`" and the Bash read-only rules are prompt-level: Claude Code has no path-scoped Write. A `PreToolUse` hook would enforce them.
-- researcher and plan-verifier have Bash, so they are read-only by instruction; only architecture-reviewer is read-only by allowlist.
+- Planner's "write only `docs/plans/`" and its Bash read-only rule are prompt-level: Claude Code has no path-scoped Write. A `PreToolUse` hook could enforce them.
+- researcher and architecture-reviewer are read-only by tool allowlist; plan-verifier is read-only through its `PreToolUse` hook (`hooks/read-only-bash.mjs`, command allowlist). The hook is a conservative string check, not a sandbox.
 - Implementers' owned-path boundaries are also prompt-level; overlap is prevented by how the plan is cut.
 - The model values are defaults in frontmatter; actual runs may use a different model chosen by the user.

@@ -9,18 +9,19 @@ import type { ChangedFileInput, RepoIdentity, StoredIntent } from './domain.js';
 /** Persistence of the per-PR intent. */
 export interface IntentStore {
   /**
+   * @param workspaceId Tenant scope; the PR must belong to it.
    * @param prId Pull request id.
-   * @param workspaceId Tenant scope; when given, the PR must belong to it.
    * @returns The stored intent, or undefined when none exists.
    */
-  get(prId: string, workspaceId?: string): Promise<StoredIntent | undefined>;
+  get(workspaceId: string, prId: string): Promise<StoredIntent | undefined>;
   /**
+   * @param workspaceId Tenant scope; the PR must belong to it.
    * @param prId Pull request id.
    * @param record Intent to store; replaces any previous one.
-   * @param workspaceId Tenant scope; when given, the PR must belong to it.
    * @returns Resolves when stored.
+   * @throws NotFoundError when the PR is not in the workspace.
    */
-  upsert(prId: string, record: StoredIntent, workspaceId?: string): Promise<void>;
+  upsert(workspaceId: string, prId: string, record: StoredIntent): Promise<void>;
 }
 
 /** The pull request fields the intent needs. */

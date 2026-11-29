@@ -64,7 +64,7 @@ RC = `reviewer-core/CLAUDE.md`, ROOT = `CLAUDE.md`.
 | pages-thin | CLI Layout, FUI s3.2 | `page.tsx` composes only; feature logic in route-local `_components/<Name>/` (folder shape: `Name.tsx`, test, `constants.ts`, `helpers.ts`, `styles.ts`, `index.ts`) | Read `page.tsx` size and logic |
 | shared-no-app | FUI s7, boundaries.md s1 | `components/`, `lib/`, `hooks/` never import from `app/`; siblings do not import each other's internals | Grep `from '@/app\|from '\.\./.*_components` in shared folders |
 | client-data-flow | CLI Conventions, FUI s3.6 | component -> hook in `lib/hooks` -> `lib/api.ts`; `fetch` only in `api.ts`; mutations invalidate related query keys; server data not copied into `useState` | Grep `fetch(` and `apiFetch` under `src/app` and `src/components` |
-| shared-import-type | CLI/FUI (INSIGHTS-style rule from FUI s1) | from `@devdigest/shared` the client uses `import type` only | Grep `import \{` (non-type) from `@devdigest/shared` in client |
+| shared-import-type | client/INSIGHTS.md:35 (2026-11-22 @devdigest/shared runtime imports) | from `@devdigest/shared` the client uses `import type` only | Grep `import \{` (non-type) from `@devdigest/shared` in client |
 | ui-barrel | CLI Conventions | UI imported only from the `@devdigest/ui` barrel; new/changed UI component added to `src/components/showcase` | Grep `vendor/ui/` deep imports |
 | i18n-strings | CLI Conventions, FUI s9 | user-facing strings via `useTranslations("<ns>")`, new feature has `messages/en/<feature>.json` | Grep JSX text literals in changed components |
 

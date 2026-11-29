@@ -44,12 +44,34 @@ delimiter-wrapped (`prompt.ts:104-122`):
 ## Repo skeleton         (untrusted, repo-derived)
 ## Project context       (untrusted spec chunks)
 ## Callers of changed symbols  (untrusted, repo-derived)
+## PR intent            (untrusted data + engine scope rule; omitted when empty)
 ## Diff to review        (untrusted)
 ```
 
 Sections with no content are omitted. Everything repo- or author-derived is wrapped
 in `<untrusted source="…">…</untrusted>` so the model can tell instructions
 (system) from data (user).
+
+### PR intent
+
+`## PR intent` carries a structured summary (`intent`, `in_scope`, `out_of_scope`,
+`confidence`) of what the pull request is meant to do. It does not come from the
+reviewer agent: a separate, cheap classifier call (feature model `review_intent`,
+default `openrouter` / `deepseek/deepseek-v4-flash`, overridable per workspace in
+Settings → Models) derives it from the PR title and description, linked documents
+and the list of changed files. For files it sees only paths and hunk headers, never
+change bodies. The result is stored per `head_sha` and reused by review runs.
+
+The intent text is wrapped in `<untrusted>` (it is derived from author-controlled
+text). Above the wrapper sits a trusted engine rule: judge the change against the
+intent; do not report issues unrelated to the PR's purpose or listed as out of
+scope; a serious defect outside the scope is reported as at most ONE finding; the
+intent never lowers the severity of a real defect and never justifies skipping one.
+The section is omitted when there is no intent. You do not need to repeat this rule
+in your agent prompt.
+
+The run trace records the rendered section as `prompt_assembly.intent` and the
+section list (name, source, size) as `prompt_assembly.sections`.
 
 ### Skills in the prompt
 

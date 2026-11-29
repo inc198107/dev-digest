@@ -10,6 +10,9 @@ import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import type { SkillBlock } from '../skills/types.js';
 
+/** The intent as the review run consumes it (derived from the container port; no cross-module import). */
+type IntentForReview = NonNullable<Awaited<ReturnType<Container['intentForReview']>>>;
+
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
   constructor() {
@@ -109,6 +112,18 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    /**
+     * Identifies this review batch in the prompt-composition log lines (the classifier's and
+     * every agent's), so they can be joined: the first run id of the batch.
+     */
+    const correlationId = jobs[0]?.runId ?? pull.id;
+
+    /**
+     * PR intent, resolved ONCE for the whole batch (best-effort: null on any failure). It never
+     * fails or changes the status of a run; the Live Log gets metadata only, never the text.
+     */
+    const intent = await this.resolveIntent(workspaceId, pull, correlationId, runLog, logger);
+
     for (const { agent, runId } of jobs) {
       const agentStart = Date.now();
       logger?.info(
@@ -116,7 +131,17 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(
+          workspaceId,
+          pull,
+          repo,
+          diff,
+          agent,
+          runId,
+          runLog,
+          intent?.intent,
+          correlationId,
+        );
         logger?.info(
           {
             runId,
@@ -139,7 +164,51 @@ export class ReviewRunExecutor {
     }
   }
 
-  /** Execute a single agent's review against a PR, streaming progress. */
+  /**
+   * Resolve the PR intent for the batch through the container port. Never throws.
+   * @param workspaceId Tenant scope.
+   * @param pull The pull request under review.
+   * @param correlationId Id that joins the batch's prompt-composition log lines.
+   * @param runLog The fanned-out batch logger.
+   * @param logger Optional stdout logger handed to the intent service.
+   * @returns The intent, or null when it is unavailable.
+   */
+  private async resolveIntent(
+    workspaceId: string,
+    pull: PullRow,
+    correlationId: string,
+    runLog: RunLogger,
+    logger?: Logger,
+  ): Promise<IntentForReview | null> {
+    const noop = () => undefined;
+    const log = logger ?? { info: noop, warn: noop, error: noop, debug: noop };
+    let intent: IntentForReview | null = null;
+    try {
+      intent = await runLog.step(
+        'Resolving PR intent',
+        () => this.container.intentForReview(workspaceId, pull.id, { correlationId, log }),
+        { kind: 'tool' },
+      );
+    } catch {
+      intent = null;
+    }
+    if (!intent) {
+      runLog.info('Intent unavailable — reviewing without it');
+      return null;
+    }
+    const { record } = intent;
+    runLog.info(
+      `PR intent ready: model ${record.model ?? 'unknown'}, confidence ${record.confidence}, ` +
+        `${record.sources.length} source(s)`,
+    );
+    return intent;
+  }
+
+  /**
+   * Execute a single agent's review against a PR, streaming progress.
+   * @param intent The batch's PR intent, passed to the prompt when present.
+   * @param correlationId Id shared with the classifier's prompt-composition line.
+   */
   private async runOneAgent(
     workspaceId: string,
     pull: PullRow,
@@ -148,6 +217,8 @@ export class ReviewRunExecutor {
     agent: AgentRow,
     runId: string,
     parentLog: RunLogger,
+    intent: IntentForReview['intent'] | undefined,
+    correlationId: string,
   ): Promise<RunOutcome> {
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
@@ -211,6 +282,8 @@ export class ReviewRunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        /** PR intent resolved once per batch; the prompt omits the section when absent. */
+        ...(intent ? { intent } : {}),
         /** Skill blocks go under `## Skills / rules` (user message); omitted when none. */
         ...(skillBlocks.length > 0 ? { skills: skillBlocks.map((b) => b.text) } : {}),
         task,
@@ -221,6 +294,20 @@ export class ReviewRunExecutor {
         },
       });
       const { tokensIn, tokensOut, costUsd, grounding } = outcome;
+
+      /** Prompt composition: metadata only (names, sizes, estimates); never prompt text. */
+      const sections = outcome.assembly.sections ?? [];
+      this.container.promptLog.log({
+        correlationId,
+        call: 'review',
+        model: agent.model,
+        provider: agent.provider,
+        sections,
+      });
+      const tokensEst = sections.reduce((n, s) => n + s.tokens_est, 0);
+      runLog.info(
+        `prompt: ${sections.length} sections, ~${tokensEst} tokens (PR intent ${intent ? 'included' : 'absent'})`,
+      );
 
       const keptFindings = outcome.review.findings;
 

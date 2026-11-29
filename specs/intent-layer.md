@@ -172,6 +172,7 @@ canonical, `client/src/vendor/shared`); the client imports them with `import typ
 - D11: no tests in the feature tasks; a separate implementer test task runs after the reviews.
 - D12: a structured prompt-composition log for both calls, no secrets, diff bodies or reference
   contents; verbose mode ignored in production.
+- D13: lab-L03 is fast-forwarded to homework-L03 (both change brief.ts); the lab PR opens after PR #11 is merged or with base homework-L03.
 
 ## Open questions
 - none (decisions D3–D13 approved as recommended, plan: `L03-lab-plan.md`, part 2).

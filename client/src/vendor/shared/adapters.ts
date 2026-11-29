@@ -133,6 +133,16 @@ export interface GitHubClient {
   ): Promise<PrReviewComment>;
   openPullRequest(repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
+  /**
+   * Read one file at `ref` (contents API). Rejects directories and non-file entries;
+   * `truncated` is true when the content was cut at the size cap.
+   */
+  getFileContent(
+    repo: RepoRef,
+    path: string,
+    ref: string,
+    opts?: { signal?: AbortSignal },
+  ): Promise<{ path: string; content: string; truncated: boolean }>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }

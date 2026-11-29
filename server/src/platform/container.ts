@@ -49,6 +49,15 @@ import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.j
 import { FflateZipReader } from '../adapters/archive/zip.js';
 import { HttpsTextFetcher } from '../adapters/web/text-fetcher.js';
 import { GitHubSkillSearch } from '../adapters/github/skill-search.js';
+import { IntentRepository } from '../modules/intent/repository.js';
+import { IntentService } from '../modules/intent/service.js';
+import type {
+  IntentDocuments,
+  IntentForReviewPort,
+  IntentPullSource,
+  IntentStore,
+} from '../modules/intent/ports.js';
+import { createPromptLog, type PromptLog } from './prompt-log.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -111,6 +120,11 @@ export class Container {
   private _conventionsRepo?: ConventionsRepository;
   private _conventionsUow?: ConventionsUnitOfWork;
   private _conventionSources?: RepoSources;
+  private _intentStore?: IntentStore;
+  private _intentPullSource?: IntentPullSource;
+  private _intentDocuments?: IntentDocuments;
+  private _intentService?: IntentService;
+  private _promptLog?: PromptLog;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -222,6 +236,102 @@ export class Container {
       samplePaths: (repoId, n) => this.repoIntel.getConventionSamples(repoId, n),
       readFile: (repo, path) => this.git.readFile(repo, path).catch(() => null),
     });
+  }
+
+  /** Intent persistence (the per-PR intent in `pr_intent`). */
+  get intentStore(): IntentStore {
+    return (this._intentStore ??= new IntentRepository(this.db));
+  }
+
+  /**
+   * What the intent reads of a PR: the pull (workspace-scoped), its repo and its stored files,
+   * over the review repository.
+   */
+  get intentPullSource(): IntentPullSource {
+    return (this._intentPullSource ??= {
+      getPull: async (workspaceId, prId) => {
+        const pull = await this.reviewRepo.getPull(workspaceId, prId);
+        if (!pull) return undefined;
+        const repo = await this.reviewRepo.getRepo(pull.repoId);
+        if (!repo) return undefined;
+        return {
+          pull: { id: pull.id, number: pull.number, title: pull.title, body: pull.body, headSha: pull.headSha },
+          repo: { owner: repo.owner, name: repo.name },
+        };
+      },
+      getFiles: async (prId) => {
+        const rows = await this.reviewRepo.getPrFiles(prId);
+        return rows.map((r) => ({ path: r.path, additions: r.additions, deletions: r.deletions, patch: r.patch }));
+      },
+    });
+  }
+
+  /**
+   * The documents a PR description links to: repo files from GitHub at the head sha (falling back
+   * to the clone), and issues / PRs from GitHub. A read that fails rejects.
+   */
+  get intentDocuments(): IntentDocuments {
+    return (this._intentDocuments ??= {
+      repoFile: async (repo, path, ref, signal) => {
+        try {
+          const file = await (await this.github()).getFileContent(repo, path, ref, { signal });
+          return { content: file.content, truncated: file.truncated };
+        } catch (err) {
+          const content = await this.git.readFile(repo, path).catch(() => undefined);
+          if (content === undefined) throw err;
+          return { content, truncated: false };
+        }
+      },
+      issue: async (repo, number) => {
+        const issue = await (await this.github()).getIssue(repo, number);
+        return { content: `${issue.title}\n\n${issue.body ?? ''}`, truncated: false };
+      },
+      pullRequest: async (repo, number) => {
+        const pr = await (await this.github()).getPullRequest(repo, number);
+        return { content: `${pr.title}\n\n${pr.body ?? ''}`, truncated: false };
+      },
+    });
+  }
+
+  /**
+   * Prompt-composition logger. Without a per-call sink it writes JSON lines to stdout; verbose
+   * mode is effective only outside production (see `AppConfig.promptLogVerbose`).
+   */
+  get promptLog(): PromptLog {
+    return (this._promptLog ??= createPromptLog({
+      base: {
+        info: (obj, msg) => {
+          process.stdout.write(`${JSON.stringify({ level: 'info', msg, ...(obj as object) })}\n`);
+        },
+      },
+      verbose: this.config.promptLogVerbose,
+    }));
+  }
+
+  /**
+   * The single intent use case, shared by the intent routes and the review run so that concurrent
+   * computations for one PR share one in-flight call.
+   */
+  get intentService(): IntentService {
+    return (this._intentService ??= new IntentService({
+      store: this.intentStore,
+      pulls: this.intentPullSource,
+      documents: this.intentDocuments,
+      fetcher: this.skillFetcher,
+      classifier: (workspaceId) => this.featureLlm(workspaceId, 'review_intent'),
+      promptLog: this.promptLog,
+      now: () => new Date(),
+      externalFetch: this.config.intentExternalFetch,
+    }));
+  }
+
+  /**
+   * The port the review run calls: a fresh stored intent or a newly computed one; null on any
+   * failure (best-effort).
+   */
+  get intentForReview(): IntentForReviewPort {
+    const service = this.intentService;
+    return (workspaceId, prId, ctx) => service.forReview(workspaceId, prId, ctx);
   }
 
   get codeIndex(): CodeIndex {

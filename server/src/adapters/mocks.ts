@@ -33,6 +33,7 @@ import type {
   SecretKey,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
+import { NotFoundError } from '../platform/errors.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -125,6 +126,8 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** In-memory file contents for getFileContent, keyed by path; a missing path throws NotFoundError. */
+  fileContents?: Record<string, string>;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -232,6 +235,25 @@ export class MockGitHubClient implements GitHubClient {
 
   async getIssue(_repo: RepoRef, n: number): Promise<IssueMeta> {
     return { number: n, title: `Issue #${n}`, body: 'mock issue', state: 'open' };
+  }
+
+  /**
+   * @param _repo Repository (ignored).
+   * @param path File path, looked up in `fileContents`.
+   * @param _ref Ref (ignored).
+   * @param _opts Abort signal (ignored).
+   * @returns The mapped content, never truncated.
+   * @throws NotFoundError when the path is not in the map.
+   */
+  async getFileContent(
+    _repo: RepoRef,
+    path: string,
+    _ref: string,
+    _opts?: { signal?: AbortSignal },
+  ): Promise<{ path: string; content: string; truncated: boolean }> {
+    const content = this.opts.fileContents?.[path];
+    if (content === undefined) throw new NotFoundError(`File not found: ${path}`);
+    return { path, content, truncated: false };
   }
 
   async currentLogin(): Promise<string> {

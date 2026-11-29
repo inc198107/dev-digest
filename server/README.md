@@ -66,10 +66,11 @@ flowchart TB
   subgraph Repos_PRs["Repos & PRs"]
     repos["repos<br/>/repos"]
     pulls["pulls<br/>/pulls/:id · /pulls/:id/comments"]
+    intent["intent<br/>GET /pulls/:id/intent · POST /pulls/:id/intent/recompute (5/min)"]
     polling["polling<br/>/repos/:id/poll"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
   end
   subgraph Agents["Agents & Skills Lab"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -99,6 +100,8 @@ flowchart TB
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
+| `INTENT_EXTERNAL_FETCH` | `true` | intent layer: fetch external https links of a PR description; `false` blocks them |
+| `DEVDIGEST_PROMPT_LOG` | `off` | `verbose` adds per-file / per-reference metadata to the prompt-composition log; ignored when `NODE_ENV=production` |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 
@@ -160,6 +163,27 @@ What the reviewer actually sends to the model is assembled in
   The model comes from Settings → Feature models → Conventions. A re-scan keeps accepted
   conventions. "Create skill" saves through `POST /skills` (`source: extracted`,
   `evidence_files`). See `../specs/conventions.md`.
+- **Intent Layer** (`modules/intent/`). `GET /pulls/:id/intent` returns the stored intent
+  (computed lazily on first read) with `stale: true` when the PR head moved since;
+  `POST /pulls/:id/intent/recompute` recomputes it (rate-limited 5/min). One cheap model call
+  (feature model `review_intent`, default openrouter / `deepseek/deepseek-v4-flash`, workspace
+  override in Settings → Models) classifies the PR into `intent`, `in_scope`, `out_of_scope`,
+  `confidence`. Sources: title, description (≤ 4000 chars), changed files as paths + hunk
+  headers only (≤ 200 files, ≤ 8 headers each, never change bodies) and up to 5 references from
+  the description (≤ 3 issues/PRs): repo docs under `docs/ specs/ plans/ rfcs/ adr/`
+  (`.md .mdx .txt`), GitHub issues/PRs and external https URLs (SSRF-guarded; off with
+  `INTENT_EXTERNAL_FETCH=false`). Budgets: 4000 chars per reference, 12000 in total. A reference
+  that cannot be read is recorded as `unavailable` / `blocked`, never invented. The model's
+  confidence is capped by the sources: `low` for an empty description or any unreadable source,
+  `medium` when nothing was resolved, otherwise `high`. Results are cached by `head_sha`;
+  concurrent computations for one PR share one call. In a review run the intent is best-effort:
+  the stored one for the current head is reused, else a fresh one is computed, and any failure
+  is a warning that leaves the section out. The prompt-composition log
+  (`platform/prompt-log.ts`) writes one info line per LLM call (intent classifier and review):
+  correlation id, call, model, provider, sections (name, source, chars, token estimate),
+  sources and a token-saving estimate; metadata only, never prompt text. With
+  `DEVDIGEST_PROMPT_LOG=verbose` (and `NODE_ENV` not `production`) it also lists files and
+  references (URLs cut at `?`). See `../docs/agent-prompts/README.md#pr-intent`.
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.

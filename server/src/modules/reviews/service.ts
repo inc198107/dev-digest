@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Container } from '../../platform/container.js';
-import type { FindingActionKind, RunEventKind, RunTrace } from '@devdigest/shared';
+import type { FindingActionKind, RunEventKind, RunTrace, SmartDiff } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
@@ -8,6 +8,8 @@ import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 import { reviewToDto } from './helpers.js';
+import { buildSmartDiff } from './smart-diff/build.js';
+import { pickLatestReviewPerAgent } from './smart-diff/latest-reviews.js';
 
 // Re-export DTO types + converters for backward-compatible imports from
 // './service.js' (these previously lived here; logic now in ./helpers.ts).
@@ -182,6 +184,20 @@ export class ReviewService {
         review.runId ? (costs.get(review.runId) ?? null) : null,
       ),
     );
+  }
+
+  /**
+   * Smart diff of a PR: changed files grouped by role plus the lines of live findings from the
+   * latest review of each agent. Deterministic, no model call.
+   * @param workspaceId - workspace scope
+   * @param prId - pull request id
+   * @returns the {@link SmartDiff}; empty groups when `pr_files` is empty
+   */
+  async smartDiff(workspaceId: string, prId: string): Promise<SmartDiff> {
+    const reviews = await this.reviewsForPull(workspaceId, prId);
+    const files = await this.repo.getPrFiles(prId);
+    const findings = pickLatestReviewPerAgent(reviews).flatMap((r) => r.findings);
+    return buildSmartDiff(files, findings);
   }
 
   async getRunTrace(runId: string): Promise<RunTrace | undefined> {

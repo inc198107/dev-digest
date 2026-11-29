@@ -1,0 +1,56 @@
+{
+  "title": "Intent",
+  "confidence": {
+    "label": "{level} confidence",
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High"
+  },
+  "stale": "PR changed since",
+  "staleHint": "The PR head moved after this intent was computed. Recompute to refresh it.",
+  "recompute": "Recompute",
+  "recomputeError": "Could not recompute the intent: {message}",
+  "rateLimited": "Too many recompute requests. Wait a minute and try again.",
+  "inScope": "In scope",
+  "outOfScope": "Out of scope",
+  "noItems": "Nothing listed",
+  "sources": {
+    "label": "Sources",
+    "count": "{count, plural, one {# source} other {# sources}}",
+    "kind": {
+      "description": "Description",
+      "repo_file": "File",
+      "issue": "Issue",
+      "pull_request": "Pull request",
+      "url": "URL",
+      "file_list": "Changed files"
+    },
+    "status": {
+      "used": "used",
+      "truncated": "truncated",
+      "unavailable": "unavailable",
+      "blocked": "blocked",
+      "skipped": "skipped"
+    }
+  },
+  "missingContext": {
+    "label": "Missing context",
+    "count": "{count, plural, one {# gap} other {# gaps}}"
+  },
+  "footer": {
+    "model": "Model {model}",
+    "modelUnknown": "Model unknown",
+    "computed": "Computed {time}"
+  },
+  "loading": "Analysing the PR intent…",
+  "error": {
+    "title": "Couldn't load the intent",
+    "fallback": "The intent could not be computed.",
+    "retry": "Try again"
+  },
+  "empty": {
+    "title": "No intent yet",
+    "body": "The intent of this PR has not been computed.",
+    "cta": "Compute intent"
+  }
+}

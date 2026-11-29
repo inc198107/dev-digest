@@ -51,6 +51,15 @@ export const SkillBlock = z.object({
 });
 export type SkillBlock = z.infer<typeof SkillBlock>;
 
+/** One section of an assembled prompt: size only, never the content. */
+export const PromptSection = z.object({
+  name: z.string(),
+  source: z.string(),
+  chars: z.number().int(),
+  tokens_est: z.number().int(),
+});
+export type PromptSection = z.infer<typeof PromptSection>;
+
 export const PromptAssembly = z.object({
   system: z.string(),
   /** All skill blocks joined, as sent under `## Skills / rules`; null when none. */
@@ -66,6 +75,10 @@ export const PromptAssembly = z.object({
   repo_map: z.string().nullish(),
   /** PR author's description/body (truncated); null when absent. */
   pr_description: z.string().nullish(),
+  /** PR intent block (scope rule + wrapped intent) as sent; null when absent. */
+  intent: z.string().nullish(),
+  /** Per-section composition (name, source, size); nullish: older traces lack it. */
+  sections: z.array(PromptSection).nullish(),
   user: z.string(),
 });
 export type PromptAssembly = z.infer<typeof PromptAssembly>;

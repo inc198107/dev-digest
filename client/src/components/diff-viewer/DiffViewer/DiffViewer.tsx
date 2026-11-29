@@ -8,15 +8,21 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import type { PrFile } from "@/lib/types";
 import { type DiffCommentApi } from "../comments";
+import type { DiffAnnotationsApi } from "../annotations";
 import { s } from "../styles";
 import { FileCard } from "../FileCard";
 
 export function DiffViewer({
   files,
   commenting,
+  annotations,
+  defaultOpen,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
+  annotations?: DiffAnnotationsApi;
+  /** Initial open state per file path; omitted keeps the size-based auto-expand. */
+  defaultOpen?: (path: string) => boolean;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -24,8 +30,16 @@ export function DiffViewer({
   }
   return (
     <div style={s.list}>
-      {files.map((f, i) => (
-        <FileCard key={i} file={f} commenting={commenting} />
+      {files.map((f) => (
+        <FileCard
+          key={f.path}
+          file={f}
+          commenting={commenting}
+          annotations={annotations?.forFile(f.path)}
+          annotationsVisible={annotations?.visible}
+          unmatchedLabel={annotations?.unmatchedLabel}
+          defaultOpen={defaultOpen?.(f.path)}
+        />
       ))}
     </div>
   );

@@ -1,0 +1,66 @@
+# Agent set (L03 lab)
+
+Five project subagents that split a feature into separate roles: research, planning, implementation
+and independent verification. The plan file is the contract between them, and the reviewers check the
+code against it in a fresh context instead of trusting the implementer's own report. This README is a
+map; the behaviour lives in each agent file.
+
+## The agents
+
+| Agent | Role | Model | Tools / permissions | Input | Output |
+|---|---|---|---|---|---|
+| [researcher](researcher.md) | Answers one question with cited evidence | sonnet | `Read, Glob, Grep, WebSearch, WebFetch`; read-only enforced by the allowlist (no Bash) | a concrete question | cited report with a "not found" list |
+| [planner](planner.md) | Maps work to modules, writes the Development Plan | opus | `Read, Glob, Grep, Bash, Agent, Write`; writes only `docs/plans/` by instruction; preloads `onion-architecture`, `frontend-ui-architecture` | feature / bug request, research report | `docs/plans/<feature>.md` |
+| [implementer](implementer.md) | Implements ONE task inside its owned paths | sonnet | `Read, Glob, Grep, Edit, Write, Bash, Skill`; write access; preloads the two architecture skills | one task of the plan | code + report (files, checks, acceptance) |
+| [architecture-reviewer](architecture-reviewer.md) | Audits the diff against documented architecture | sonnet | `Read, Glob, Grep` only; read-only enforced by the allowlist; preloads the two architecture skills | changed-file list | findings + PASS/FAIL |
+| [plan-verifier](plan-verifier.md) | Traceability matrix requirement -> evidence | sonnet | `Read, Glob, Grep, Bash`; read-only enforced by a PreToolUse hook (`hooks/read-only-bash.mjs`) with a command allowlist | plan/spec + changed-file list | matrix PASS/PARTIAL/MISSING + gaps |
+
+## Pipeline
+
+```mermaid
+flowchart TD
+    R["researcher (optional)"] --> P["planner"]
+    P --> F["docs/plans/feature.md"]
+    F --> I["implementer x N<br/>disjoint owned paths, parallel waves"]
+    I --> AR["architecture-reviewer"]
+    I --> PV["plan-verifier"]
+    AR --> U["findings shown to the user"]
+    PV --> U
+    U --> FIX["one fix round"]
+    FIX --> RR["re-review"]
+    RR --> G["/pr-self-review gate (user)"]
+    G --> PUSH["push / PR"]
+```
+
+## How to run
+
+- Invoke by name through the Agent tool (`subagent_type: "planner"` etc.); the `description` field is what lets the main session route to the right one.
+- Implementers get exactly one task from the plan (owned paths, skills, acceptance); never two tasks in one run, and never overlapping owned paths in parallel.
+- Reviewers get the list of changed files (and the plan path for plan-verifier), not the implementer's summary.
+- Run at most 5 subagents at once; launch larger fan-outs in waves.
+- Definitions are loaded at session start: a new or edited agent may not be visible until a new session (observed on 2026-11-29).
+
+## Practices these definitions are based on
+
+Sources: S1 "Subagents" https://code.claude.com/docs/en/sub-agents; S2 "Best practices for Claude Code" https://code.claude.com/docs/en/best-practices; S3 "Extend Claude with skills" https://code.claude.com/docs/en/skills; S4 wshobson/agents `docs/agents.md` (commit c4b82b0) https://raw.githubusercontent.com/wshobson/agents/c4b82b0ad771190355eb8e204b1329732a18449a/docs/agents.md
+
+| Practice | Source | Applied in |
+|---|---|---|
+| Omitted `tools` inherits everything (and a typo in the field is silently ignored), so always set an explicit allowlist | S1 | `tools:` frontmatter of all five agents |
+| Read-only reviewer = `Read, Grep, Glob` only; the limit is enforced by Claude Code, not requested in a prompt | S1, S2 | `architecture-reviewer` `tools:` |
+| Description is the router; start with "Use proactively when..." and keep it brief | S1 | `description:` of planner and implementer (and the others) |
+| `skills:` injects full skill content at startup and is guaranteed; the Skill tool is the model's choice. Only compact architecture skills are preloaded to bound startup tokens; stack skills are loaded on demand | S1, S3 | `skills:` of planner, implementer, architecture-reviewer; "MANDATORY skill gate" in implementer |
+| Plan file is the written definition of done: built from in a fresh context and reused by the reviewer | S2 | planner output `docs/plans/<feature>.md`; plan-verifier input |
+| Verification is runnable and pass/fail, and reports carry evidence (command + output) | S2 | implementer "Done-condition" and report sections `Checks run` / `Acceptance`; plan-verifier matrix |
+| Fresh-context review against the spec; "skip style", because a reviewer asked to find problems always finds something | S2 | architecture-reviewer and plan-verifier rules; implementer "no broad self-review" |
+| Model per role: official guidance is only Opus default, Sonnet cheaper for routine work, Haiku for simple tasks. Opus for planning and Sonnet for implementing is community convention. In this repo all runs used sonnet by the user's choice | S2, S4 | `model:` frontmatter (planner declares opus) |
+| Every subagent spends its own tokens and re-gathers context; parallelise only independent work | S1, S2 | implementer "disjoint owned paths"; "How to run" above |
+| `isolation: worktree` branches from the default branch, not the current HEAD, so it is not used; parallel safety comes from disjoint owned paths in one tree | S1 | absent `isolation:`; implementer "Hard rules" |
+| Focused subagents with limited tools, checked into version control | S1 | one role per file in `.claude/agents/` |
+
+## Known limits
+
+- Planner's "write only `docs/plans/`" and its Bash read-only rule are prompt-level: Claude Code has no path-scoped Write. A `PreToolUse` hook could enforce them.
+- researcher and architecture-reviewer are read-only by tool allowlist; plan-verifier is read-only through its `PreToolUse` hook (`hooks/read-only-bash.mjs`, command allowlist). The hook is a conservative string check, not a sandbox.
+- Implementers' owned-path boundaries are also prompt-level; overlap is prevented by how the plan is cut.
+- The model values are defaults in frontmatter; actual runs may use a different model chosen by the user.

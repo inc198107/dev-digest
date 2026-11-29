@@ -26,6 +26,10 @@ const EnvSchema = z.object({
   // Note: even when on, sections only populate once the repo is indexed; an
   // unindexed repo degrades gracefully. Per-agent override: agents.repo_intel.
   REPO_INTEL_ENABLED: z.string().optional(),
+  /** Intent layer: external https links of a PR description are fetched. Default ON; set INTENT_EXTERNAL_FETCH=false to block them. */
+  INTENT_EXTERNAL_FETCH: z.string().optional(),
+  /** Prompt-composition log. 'verbose' adds per-file/per-reference metadata (never content); ignored in production. */
+  DEVDIGEST_PROMPT_LOG: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['off', 'verbose']).optional()),
   API_PORT: z.coerce.number().int().default(3001),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
@@ -59,6 +63,10 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  /** Whether external https links in a PR description are fetched for the intent. Default true. */
+  intentExternalFetch: boolean;
+  /** Verbose prompt-composition log: DEVDIGEST_PROMPT_LOG=verbose and NODE_ENV is not production. */
+  promptLogVerbose: boolean;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -77,5 +85,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    intentExternalFetch: parsed.INTENT_EXTERNAL_FETCH !== 'false',
+    promptLogVerbose: parsed.DEVDIGEST_PROMPT_LOG === 'verbose' && parsed.NODE_ENV !== 'production',
   };
 }

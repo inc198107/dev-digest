@@ -13,8 +13,12 @@ import type {
   IssueMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { ExternalServiceError, NotFoundError, ValidationError } from '../../platform/errors.js';
 
 const TIMEOUT = 30_000;
+
+/** Largest file body returned by `getFileContent`, in bytes (1 MiB). */
+const MAX_FILE_BYTES = 1024 * 1024;
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
@@ -28,9 +32,16 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
  */
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
+  /** Fail-fast client for user-facing calls: no retry, no throttle wait. */
+  private fastOctokit: Octokit;
 
   constructor(token: string) {
     this.octokit = new Octokit({ auth: token });
+    this.fastOctokit = new Octokit({
+      auth: token,
+      retry: { enabled: false },
+      throttle: { enabled: false, onRateLimit: () => false, onSecondaryRateLimit: () => false },
+    });
   }
 
   async listPullRequests(repo: RepoRef): Promise<PrMeta[]> {
@@ -361,6 +372,58 @@ export class OctokitGitHubClient implements GitHubClient {
       body: res.data.body,
       state: res.data.state,
     };
+  }
+
+  /**
+   * Read one file at `ref` through the contents API. User-facing: no retry or throttle wait,
+   * and the caller's signal aborts the request.
+   * @param repo Repository.
+   * @param path File path in the repository.
+   * @param ref Branch, tag or commit sha.
+   * @param opts Optional abort signal.
+   * @returns The UTF-8 content, cut at 1 MiB with `truncated: true` when larger.
+   * @throws NotFoundError when the path or ref does not exist.
+   * @throws ValidationError when the path is not a regular file (directory, symlink, submodule).
+   * @throws ExternalServiceError on any other GitHub failure.
+   */
+  async getFileContent(
+    repo: RepoRef,
+    path: string,
+    ref: string,
+    opts?: { signal?: AbortSignal },
+  ): Promise<{ path: string; content: string; truncated: boolean }> {
+    let data: unknown;
+    try {
+      const res = await withTimeout(
+        this.fastOctokit.rest.repos.getContent({
+          owner: repo.owner,
+          repo: repo.name,
+          path,
+          ref,
+          request: opts?.signal ? { signal: opts.signal } : {},
+        }),
+        TIMEOUT,
+      );
+      data = res.data;
+    } catch (err) {
+      const status = (err as { status?: unknown } | null)?.status;
+      if (status === 404) throw new NotFoundError(`File not found: ${path}@${ref}`);
+      throw new ExternalServiceError(
+        `GitHub file read failed${typeof status === 'number' ? ` (${status})` : ''}`,
+        { status: typeof status === 'number' ? status : null },
+      );
+    }
+    const entry = data as { type?: string; content?: string; encoding?: string } | unknown[];
+    if (Array.isArray(entry) || entry.type !== 'file') {
+      throw new ValidationError(`Not a regular file: ${path}`);
+    }
+    if (entry.encoding !== 'base64' || typeof entry.content !== 'string') {
+      throw new ExternalServiceError('GitHub returned no inline content for this file');
+    }
+    const bytes = Buffer.from(entry.content, 'base64');
+    const truncated = bytes.length > MAX_FILE_BYTES;
+    const content = (truncated ? bytes.subarray(0, MAX_FILE_BYTES) : bytes).toString('utf8');
+    return { path, content, truncated };
   }
 
   async currentLogin(): Promise<string> {

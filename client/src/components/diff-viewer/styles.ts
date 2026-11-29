@@ -90,3 +90,43 @@ export function lineSignFor(kind: Line["kind"]): CSSProperties {
     flexShrink: 0,
   };
 }
+
+/** Styles of the generic annotations (dot, caption, slot, unmatched block). */
+export const as = {
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    background: "var(--accent)",
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  caption: {
+    fontSize: 11.5,
+    fontWeight: 600,
+    padding: "0 10px",
+    whiteSpace: "nowrap",
+    alignSelf: "center",
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  slot: { margin: "6px 14px 8px 58px", display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
+  unmatched: {
+    borderTop: "1px solid var(--border)",
+    margin: "4px 14px 4px 58px",
+    paddingTop: 10,
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  } satisfies CSSProperties,
+  unmatchedTitle: {
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.06em",
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+} as const;
+
+/** Row style with a coloured left bar drawn as an inset shadow (no layout shift). */
+export function annotationBarFor(color: string): CSSProperties {
+  return { boxShadow: `inset 3px 0 0 ${color}` };
+}

@@ -13,6 +13,54 @@ export const Intent = z.object({
 });
 export type Intent = z.infer<typeof Intent>;
 
+/** How sure the classifier (after the source ceiling is applied) is about the intent. */
+export const IntentConfidence = z.enum(['low', 'medium', 'high']);
+export type IntentConfidence = z.infer<typeof IntentConfidence>;
+
+/** Kind of input the intent classifier looked at. */
+export const IntentSourceKind = z.enum([
+  'description',
+  'repo_file',
+  'issue',
+  'pull_request',
+  'url',
+  'file_list',
+]);
+export type IntentSourceKind = z.infer<typeof IntentSourceKind>;
+
+/** Outcome of reading one intent source. */
+export const IntentSourceStatus = z.enum(['used', 'truncated', 'unavailable', 'blocked', 'skipped']);
+export type IntentSourceStatus = z.infer<typeof IntentSourceStatus>;
+
+/** One input of the classifier: what it was, where it came from and how it went. */
+export const IntentSource = z.object({
+  kind: IntentSourceKind,
+  /** Path, issue/PR reference or URL; a short label for description and file_list. */
+  ref: z.string(),
+  status: IntentSourceStatus,
+  /** Characters of the source that were sent; omitted when nothing was read. */
+  chars: z.number().int().optional(),
+});
+export type IntentSource = z.infer<typeof IntentSource>;
+
+/**
+ * Classifier output: the Intent plus the model's confidence. Flat and strict
+ * (every property required) so it is usable as an OpenAI/OpenRouter strict JSON schema.
+ */
+export const IntentClassification = z
+  .object({
+    intent: z.string(),
+    in_scope: z.array(z.string()),
+    out_of_scope: z.array(z.string()),
+    confidence: IntentConfidence,
+  })
+  .strict();
+export type IntentClassification = z.infer<typeof IntentClassification>;
+
+/** A human-readable note about context the classifier could not use; built by code. */
+export const IntentMissingContext = z.string();
+export type IntentMissingContext = z.infer<typeof IntentMissingContext>;
+
 // ---- Blast radius ----
 export const ChangedSymbol = z.object({
   name: z.string(),
@@ -78,7 +126,7 @@ export const PrHistory = z.object({
 export type PrHistory = z.infer<typeof PrHistory>;
 
 // ---- Smart Diff ----
-export const SmartDiffRole = z.enum(['core', 'wiring', 'boilerplate']);
+export const SmartDiffRole = z.enum(['core', 'tests', 'wiring', 'docs', 'boilerplate']);
 export type SmartDiffRole = z.infer<typeof SmartDiffRole>;
 
 export const SmartDiffFile = z.object({

@@ -64,7 +64,17 @@
     "largeBody": "Consider splitting it into smaller, focused PRs for easier review:",
     "filesCount": "{count} files",
     "findingLines": "{count} finding-lines",
-    "groupedByRole": "Smart Diff · grouped by role"
+    "groupedByRole": "Smart Diff · grouped by role",
+    "testsLabel": "Tests",
+    "docsLabel": "Docs",
+    "originalOrder": "Original order",
+    "smartOrder": "Smart order",
+    "filesWithFindings": "{count, plural, one {# file with findings} other {# files with findings}}",
+    "noReviewYet": "No review yet — run a review to see findings in the diff",
+    "blocker": "blocker",
+    "warning": "warning",
+    "suggestion": "suggestion",
+    "unmatchedFindings": "Findings outside the shown diff"
   },
   "list": {
     "breadcrumb": "Pull Requests",

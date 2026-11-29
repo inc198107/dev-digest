@@ -54,7 +54,10 @@ export default function PRDetailPage() {
   // When a run settles (done OR failed) refresh the full run history too, so a
   // just-failed run shows up in "Run history" immediately — no page reload.
   const invalidateRunHistory = () => {
-    if (prId) qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
+    if (prId) {
+      qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-smart-diff", prId] });
+    }
   };
   /** The PR list's Cost column sums the latest review batch — refresh it once a run settles. */
   const invalidatePullsList = () => qc.invalidateQueries({ queryKey: ["pulls", repoId] });

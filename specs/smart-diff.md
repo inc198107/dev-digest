@@ -48,26 +48,30 @@ is a pure function of file paths and never calls a model.
 - **Classifier.** `classifyFile(path): SmartDiffRole`, first matching rule wins, in this order
   (patterns and order live in `reviews/smart-diff/constants.ts`):
   1. **boilerplate**: lock files (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`,
-     `*.lock`), `*.snap`, anything under `__snapshots__/`, generated and vendored output
-     (`dist/`, `build/`, `*.min.*`, `*.generated.*`), migration snapshot metadata
+     `*.lock`), `*.snap`, `**/__snapshots__/**`, generated and vendored output
+     (`dist/**`, `build/**`, `*.min.js`, `*.generated.*`), migration snapshot metadata
      (`**/migrations/meta/`);
-  2. **tests**: `*.test.*`, `*.spec.*`, anything under `test/`, `tests/`, `__tests__/`, `e2e/`;
-  3. **wiring**: config and glue: `package.json`, `tsconfig*.json`, `*.config.*`, dotfiles,
-     `.github/`, `.claude/`, `scripts/`, Dockerfile / compose files, `index.ts` barrels;
-  4. **docs**: `*.md`, `*.mdx`, anything under `docs/`, `LICENSE`;
+  2. **tests**: `*.test.ts(x)`, `*.it.test.ts`, `*.spec.ts`, `*.test.*`, `*.spec.*`, anything under
+     `**/test/**`, `**/tests/**`, `**/__tests__/**`, `e2e/**`;
+  3. **wiring**: config and glue: `package.json`, `tsconfig*.json`, `*.config.*` (any extension),
+     `.eslintrc*`, `.env*`, dotfiles, `.github/**`, `.claude/**`, `scripts/`, Dockerfile,
+     `docker-compose*.yml`, `index.ts` / `index.js` barrels;
+  4. **docs**: `**/*.md`, `*.mdx`, anything under `docs/**`, `README*` (also without an
+     extension), `CHANGELOG*`, `LICENSE`;
   5. **core**: everything else.
 - **Contested cases** (all in the unit table):
   - `__tests__/__snapshots__/x.snap` → boilerplate (boilerplate is checked before tests);
   - `.claude/skills/security/SKILL.md` → wiring (wiring is checked before docs, so agent and
     skill definitions are not "documentation");
   - `e2e/README.md` → tests (decision H2: tests are checked before docs, `e2e/` is a test tree).
-- **Groups.** Always in the fixed order core → tests → wiring → docs → boilerplate; empty roles
-  are omitted. Inside a group files keep the GitHub order (the `pr_files` order). Each file
+- **Groups.** Always in the fixed order core → tests → wiring → docs → boilerplate; `buildSmartDiff` always
+  returns all five groups, possibly with empty `files`. Inside a group files keep the GitHub order (the `pr_files` order). Each file
   carries path, additions, deletions and role.
 - **Findings source (H1).** The latest review of each agent (the first per `agent_id` in the
   newest-first `reviewsForPull` list); the same rule on the server and in the client helper.
-  Dismissed findings are excluded from group counters, file dots and `finding_lines`, but their
-  cards still render under the line with their dismissed status.
+  Dismissed findings (`dismissed_at` not null) are not shown in the diff at all: no line comment,
+  no end-of-file block entry, no dot, not counted, consistent with `finding_lines`. Accepted
+  findings stay visible with their Accepted tag.
 - **Counters.** A group's "● N" is the number of files with at least one non-dismissed finding
   (2 files with 5 findings → "● 2"), not the number of findings. The dot on a file card has no
   number and is separate from the GitHub comment counter.
@@ -85,7 +89,10 @@ is a pure function of file paths and never calls a model.
 - **Original order.** The toggle shows the flat GitHub order (no groups) and back; findings and
   dots stay. The choice is not persisted.
 - **Hide / Show comments.** The existing toggle hides finding comments and GitHub comments
-  together; dots and counters stay.
+  together; dots and counters stay. In DiffTab the toggle starts in the shown state
+  (`showComments` initial value `true`), so finding comments are visible when the tab opens.
+  `DiffAnnotationsApi.visible = false` hides the line bar, the caption, the card under the line
+  and the unmatched block, but not the file-card dot.
 - **Empty state.** With no review for the PR the tab shows a "no review yet" note instead of
   zero counters; grouping still works.
 - **Refresh.** When Run review finishes, `["pr-smart-diff", prId]` is invalidated next to the
@@ -138,8 +145,8 @@ P1 blocks the hand-in and must be visible in the demo video; P2 and P3 do not bl
       test without the new props stays green).
 
 ## Decisions
-- H1: findings come from the latest review of each agent; dismissed are excluded from counters,
-  dots and `finding_lines` but still render. A "last batch" rule was rejected (the client has no
+- H1: findings come from the latest review of each agent; dismissed are not shown in the diff and
+  are excluded from counters, dots and `finding_lines` (see C5). A "last batch" rule was rejected (the client has no
   batch id).
 - H2: `e2e/README.md` → tests, by rule order (tests before docs).
 - H3: scope is all of P1, P2 and P3.

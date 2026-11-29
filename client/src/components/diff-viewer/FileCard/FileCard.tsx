@@ -15,7 +15,8 @@ import {
   type CommentThread,
   type DiffCommentApi,
 } from "../comments";
-import { s, chevronFor } from "../styles";
+import type { DiffAnnotation } from "../annotations";
+import { s, as, chevronFor } from "../styles";
 import { CodeLine } from "../CodeLine";
 import { OutdatedComments } from "../OutdatedComments";
 
@@ -30,10 +31,45 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting }: { file: PrFile; commenting?: DiffCommentApi }) {
+const NO_ANNOTATIONS: DiffAnnotation[] = [];
+
+/** Annotations anchored to a parsed line, deduplicated by id. */
+function annotationsForLine(ln: Line, byKey: Map<string, DiffAnnotation[]>): DiffAnnotation[] {
+  if (byKey.size === 0) return NO_ANNOTATIONS;
+  const seen = new Set<string>();
+  const out: DiffAnnotation[] = [];
+  for (const key of keysForLine(ln)) {
+    for (const a of byKey.get(key) ?? []) {
+      if (!seen.has(a.id)) {
+        seen.add(a.id);
+        out.push(a);
+      }
+    }
+  }
+  return out;
+}
+
+export function FileCard({
+  file,
+  commenting,
+  annotations = NO_ANNOTATIONS,
+  annotationsVisible = true,
+  unmatchedLabel,
+  defaultOpen,
+}: {
+  file: PrFile;
+  commenting?: DiffCommentApi;
+  /** Annotations already resolved for this file. */
+  annotations?: DiffAnnotation[];
+  /** False hides bars, captions, cards and the unmatched block; the dot stays. */
+  annotationsVisible?: boolean;
+  unmatchedLabel?: string;
+  /** Initial open state; omitted keeps the size-based auto-expand. */
+  defaultOpen?: boolean;
+}) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    defaultOpen ?? (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
 
@@ -47,6 +83,24 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
     for (const ln of lines) for (const k of keysForLine(ln)) renderedKeys.add(k);
     return partitionThreads(fileThreads, renderedKeys);
   }, [comments, file.path, lines]);
+
+  // Same matching as comment threads: by rendered line key; the rest goes to one end block.
+  const { byKey, unmatched } = React.useMemo(() => {
+    const rendered = new Set<string>();
+    for (const ln of lines) for (const k of keysForLine(ln)) rendered.add(k);
+    const map = new Map<string, DiffAnnotation[]>();
+    const rest: DiffAnnotation[] = [];
+    for (const a of annotations) {
+      if (!rendered.has(a.key)) {
+        rest.push(a);
+        continue;
+      }
+      const list = map.get(a.key) ?? [];
+      list.push(a);
+      map.set(a.key, list);
+    }
+    return { byKey: map, unmatched: rest };
+  }, [annotations, lines]);
 
   const commentCount = commenting
     ? commenting.comments.filter((c) => c.path === file.path).length
@@ -64,6 +118,7 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
           <span style={s.addText}>+{file.additions}</span>{" "}
           <span style={s.delText}>−{file.deletions}</span>
         </span>
+        {annotations.length > 0 && <span data-testid="file-annotation-dot" style={as.dot} />}
         {commentCount > 0 && (
           <span
             style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: "var(--text-muted)" }}
@@ -85,8 +140,17 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
                 commenting={commenting}
+                annotations={annotationsVisible ? annotationsForLine(ln, byKey) : NO_ANNOTATIONS}
               />
             ))
+          )}
+          {annotationsVisible && unmatched.length > 0 && (
+            <div style={as.unmatched}>
+              {unmatchedLabel && <div style={as.unmatchedTitle}>{unmatchedLabel}</div>}
+              {unmatched.map((a) => (
+                <React.Fragment key={a.id}>{a.render()}</React.Fragment>
+              ))}
+            </div>
           )}
           {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
         </div>

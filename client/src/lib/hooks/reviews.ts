@@ -11,6 +11,7 @@ import type {
   PrReviewComment,
   ReviewRecord,
   ReviewRunResponse,
+  SmartDiffResponse,
   RunEvent,
   RunSummary,
 } from "@devdigest/shared";
@@ -158,7 +159,10 @@ export function useFindingAction() {
         reply ? { reply } : undefined,
       ),
     onSuccess: (_d, { prId }) => {
-      if (prId) qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      if (prId) {
+        qc.invalidateQueries({ queryKey: ["reviews", prId] });
+        qc.invalidateQueries({ queryKey: ["pr-smart-diff", prId] });
+      }
     },
   });
 }
@@ -216,4 +220,13 @@ export function useRunEvents(runIds: string[]) {
   }, [key]);
 
   return { events, running };
+}
+
+/** Smart Diff: files grouped by role with per-file finding lines. */
+export function useSmartDiff(prId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["pr-smart-diff", prId],
+    queryFn: () => api.get<SmartDiffResponse>(`/pulls/${prId}/smart-diff`),
+    enabled: !!prId,
+  });
 }

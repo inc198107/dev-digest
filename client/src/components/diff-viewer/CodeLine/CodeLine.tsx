@@ -5,20 +5,26 @@
 import React from "react";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
-import { s, lineRowFor, lineSignFor } from "../styles";
+import type { DiffAnnotation } from "../annotations";
+import { s, as, lineRowFor, lineSignFor, annotationBarFor } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
+
+const NO_ANNOTATIONS: DiffAnnotation[] = [];
 
 export function CodeLine({
   ln,
   path,
   threads,
   commenting,
+  annotations = NO_ANNOTATIONS,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  /** Already filtered by visibility; empty draws nothing. */
+  annotations?: DiffAnnotation[];
 }) {
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
@@ -33,6 +39,7 @@ export function CodeLine({
 
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
+  const first = annotations[0];
   const showAdd = hover && !!target && !composing;
 
   return (
@@ -41,7 +48,9 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind)}>
+      <div
+        style={first ? { ...lineRowFor(ln.kind), ...annotationBarFor(first.color) } : lineRowFor(ln.kind)}
+      >
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
@@ -62,6 +71,11 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {annotations.map((a) => (
+          <span key={a.id} style={{ ...as.caption, color: a.color }}>
+            {a.label}
+          </span>
+        ))}
       </div>
 
       {commenting &&
@@ -69,6 +83,14 @@ export function CodeLine({
         threads.map((th) => (
           <CommentThreadView key={th.rootId} thread={th} commenting={commenting} path={path} />
         ))}
+
+      {annotations.length > 0 && (
+        <div style={as.slot}>
+          {annotations.map((a) => (
+            <React.Fragment key={a.id}>{a.render()}</React.Fragment>
+          ))}
+        </div>
+      )}
 
       {commenting && composing && target && (
         <InlineComposer

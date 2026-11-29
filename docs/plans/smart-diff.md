@@ -9,7 +9,7 @@ on the server, and shows review findings inline in the diff: a count of files-wi
 and a finding comment under the matching line. A toggle returns the original GitHub file order. No model call is made when the tab opens.
 
 Decisions (approved):
-- H1: findings shown = the latest review of each review agent. Reviews are listed newest first; take the first review per `agent_id` of kind `'review'`. Dismissed findings are excluded from counters, dots and `finding_lines`, but their cards still render (with their status). The identical rule is implemented on the server (`smart-diff/latest-reviews.ts`) and on the client (`DiffTab/helpers.ts`).
+- H1: findings shown = the latest review of each review agent. Reviews are listed newest first; take the first review per `agent_id` of kind `'review'`. Dismissed findings (`dismissed_at` not null) are not shown at all and are excluded from counters, dots and `finding_lines` (see C5). The identical rule is implemented on the server (`smart-diff/latest-reviews.ts`) and on the client (`DiffTab/helpers.ts`).
 - H2: `e2e/README.md` classifies as `tests` (rule order decides; pinned in the table test).
 - H3: scope = all of P1, P2, P3.
 - H4: the fixture PR (`hw-L03-fixture`) is prepared and pushed by the user outside this plan.
@@ -59,10 +59,10 @@ P3
 - `reviews/repository.ts`: touched only if a new read is truly needed (existing `getPrFiles` and `reviewsForPull` should suffice). No migration, no schema change.
 
 Classifier rule order, first match wins (case-insensitive, tested on the full POSIX path):
-1. boilerplate: lock files (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `Cargo.lock`, `poetry.lock`, `Gemfile.lock`, `go.sum`, `*.lock`), anything under `__snapshots__/` or ending `.snap`, `dist/`, `build/`, `.next/`, `coverage/`, `node_modules/`, `*.min.js`, `*.min.css`, `*.map`, `*.generated.*`, `**/migrations/meta/**`.
-2. tests: `*.test.*`, `*.spec.*`, `__tests__/`, `__mocks__/`, `test/`, `tests/`, `fixtures/`, and the whole `e2e/` folder (including `e2e/README.md`).
-3. wiring: barrels (`index.ts`, `index.tsx`, `index.js`), manifests and config (`package.json`, `tsconfig*.json`, `*.config.{js,cjs,mjs,ts}`, `.eslintrc*`, `.prettierrc*`, `Dockerfile`, `docker-compose*.yml`, `.env*.example`, `pnpm-workspace.yaml`), CI (`.github/`), tooling config (`.claude/` including `.claude/skills/**`, `.vscode/`). `routes.ts` and `container.ts` are NOT special-cased (they classify as core).
-4. docs: `*.md`, `*.mdx`, `docs/`, `specs/`, `LICENSE`, `CHANGELOG*`.
+1. boilerplate: lock files (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `Cargo.lock`, `poetry.lock`, `Gemfile.lock`, `go.sum`, `*.lock`), `**/__snapshots__/**` or ending `.snap`, `dist/**`, `build/**`, `.next/`, `coverage/`, `node_modules/`, `*.min.js`, `*.min.css`, `*.map`, `*.generated.*`, `**/migrations/meta/**`.
+2. tests: `*.test.ts(x)`, `*.it.test.ts`, `*.spec.ts`, `*.test.*`, `*.spec.*`, `**/__tests__/**`, `__mocks__/`, `**/test/**`, `**/tests/**`, `fixtures/`, and the whole `e2e/**` folder (including `e2e/README.md`).
+3. wiring: barrels (`index.ts`, `index.tsx`, `index.js`), manifests and config (`package.json`, `tsconfig*.json`, `*.config.*` (any extension), `.eslintrc*`, `.prettierrc*`, `Dockerfile`, `docker-compose*.yml`, `.env*`, `pnpm-workspace.yaml`), CI (`.github/**`), tooling config (`.claude/**` including `.claude/skills/**`, `.vscode/`). `routes.ts` and `container.ts` are NOT special-cased (they classify as core).
+4. docs: `**/*.md`, `*.mdx`, `docs/**`, `specs/`, `README*` (also without an extension), `LICENSE`, `CHANGELOG*`.
 5. core: everything else (fallback).
 
 Contested cases, pinned in the H-T2 table (rule order decides each):
@@ -98,7 +98,7 @@ export interface DiffAnnotation {
 /** Annotation source injected by the route; keeps diff-viewer ignorant of findings. */
 export interface DiffAnnotationsApi {
   forFile: (path: string) => DiffAnnotation[];
-  /** False when the comments toggle is off: bar, caption, card, dot and unmatched block are all hidden. */
+  /** False when the comments toggle is off: line bar, caption, card and unmatched block are hidden; the file-card dot stays (it is an indicator, like the group counter). */
   visible: boolean;
 }
 ```
@@ -110,10 +110,18 @@ New optional props (all optional, so existing callers and the DiffViewer smoke t
 
 Route side:
 - `client/src/lib/hooks/reviews.ts`: `useSmartDiff(prId)` with key `["pr-smart-diff", prId]`; `useFindingAction` also invalidates `["pr-smart-diff", prId]` (keeps its reviews invalidation).
-- `client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/`: `DiffTab.tsx` (composition), `helpers.ts` (+ `helpers.test.ts`): `pickLatestReviewPerAgent` (same H1 rule as the server), `findingsToAnnotations`, severity mapping `CRITICAL -> blocker`, `WARNING -> warning`, `SUGGESTION -> suggestion` with colours from `SEV`; sub-component `_components/RoleGroupHeader/` (sticky, label, "N files", "● M").
+- `client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/`: `DiffTab.tsx` (composition), `helpers.ts` (+ `helpers.test.ts`): `pickLatestReviewPerAgent` (same H1 rule as the server), `findingsToAnnotations`, severity mapping `CRITICAL -> blocker`, `WARNING -> warning`, `SUGGESTION -> suggestion` with colours from `SEV`; sub-component `RoleGroupHeader/` (placed at `client/src/app/repos/[repoId]/pulls/[number]/_components/RoleGroupHeader/`, route-level, not under `DiffTab/_components/`; sticky, label, "N files", "● M").
 - `[number]/page.tsx`: after a finished run, also invalidate `["pr-smart-diff", prId]` next to the existing invalidations.
 - `client/messages/en/prReview.json` -> `smartDiff`: add `testsLabel`, `docsLabel`, `originalOrder`, `smartOrder`, `filesWithFindings`, `noReviewYet`, and severity captions `blocker`, `warning`, `suggestion` (existing `coreLabel`, `wiringLabel`, `boilerplateLabel`, `filesCount` stay).
 - Boundary: `components/diff-viewer` must not import `FindingCard` from `app/`; DiffTab passes the card through `DiffAnnotation.render`.
+
+### Corrections (orchestrator)
+- C1: `buildSmartDiff` always returns all five groups in fixed order, possibly with empty `files` (the spec is fixed accordingly).
+- C2: `DiffAnnotationsApi.visible = false` hides the line bar, the caption, the card under the line and the unmatched block, but NOT the file-card dot (an indicator, like the group counter).
+- C3: in DiffTab `showComments` starts as `true`, so finding comments are visible when the tab opens; the single toggle hides GitHub comments and finding comments together.
+- C4: classifier patterns include every starter pattern from the homework (lists above); `*.config.*` replaces the narrower `*.config.{js,cjs,mjs,ts}` and `.env*` replaces `.env*.example`.
+- C5: dismissed findings (`dismissed_at` not null) are not shown in the diff at all (no line comment, no unmatched block entry, no dot, not counted), consistent with server `finding_lines`; accepted findings stay visible with their Accepted tag. This replaces the earlier wording "dismissed ... cards still render".
+- RoleGroupHeader lives at `client/src/app/repos/[repoId]/pulls/[number]/_components/RoleGroupHeader/` (route-level `_components`) instead of `DiffTab/_components/`.
 
 ### Migrations / do-not-touch
 No DB change, no migration, no reviewer-core change, no lockfile change, no onion baseline change.
@@ -158,7 +166,7 @@ No DB change, no migration, no reviewer-core change, no lockfile change, no onio
 - Acceptance: `cd server && pnpm exec vitest run test/smart-diff-classify.test.ts test/smart-diff-build.test.ts` green; `cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'` green; `cd server && pnpm exec tsc --noEmit` clean; `bash .claude/skills/onion-architecture/scripts/check-boundaries.sh` reports no new violations; with the API running, `curl -s http://localhost:3001/pulls/<id>/smart-diff` returns HTTP 200 with five groups in order, and the API log shows no model/OpenRouter request for that call.
 
 #### H-T4 — diff-viewer: generic annotations API
-- Action: add `DiffAnnotation` / `DiffAnnotationsApi` and the optional props described above to `DiffViewer`, `FileCard`, `CodeLine`; key-to-line matching via `keysForLine` like `partitionThreads`; dot on FileCard; unmatched block at the end of the file; `defaultOpen`. Add `client/src/components/diff-viewer/FileCard/FileCard.test.tsx` (annotation under the right line, dot present, unmatched block, `visible: false` hides all of them, `defaultOpen={false}` renders collapsed). Behaviour without the new props is unchanged.
+- Action: add `DiffAnnotation` / `DiffAnnotationsApi` and the optional props described above to `DiffViewer`, `FileCard`, `CodeLine`; key-to-line matching via `keysForLine` like `partitionThreads`; dot on FileCard; unmatched block at the end of the file; `defaultOpen`. Add `client/src/components/diff-viewer/FileCard/FileCard.test.tsx` (annotation under the right line, dot present, unmatched block, `visible: false` hides the bar, caption, card and unmatched block but the dot stays, `defaultOpen={false}` renders collapsed). Behaviour without the new props is unchanged.
 - Why: P1.4, P1.5, P2.4, P2.6, P2.7
 - Module: client
 - Type: ui
@@ -171,7 +179,7 @@ No DB change, no migration, no reviewer-core change, no lockfile change, no onio
 ### Phase 3 (Wave 3)
 
 #### H-T5 — DiffTab (route)
-- Action: `useSmartDiff`; groups in smart order with sticky role headers (label, "N files", "● M" where M = number of files with non-dismissed latest-review findings), docs and boilerplate collapsed on open via `defaultOpen`; Smart / Original order toggle (Original = flat GitHub order, no grouping); findings via `usePrReviews` + the H1 client rule -> `DiffAnnotationsApi` (CRITICAL -> blocker, WARNING -> warning, SUGGESTION -> suggestion, colours from `SEV`); `render` = `FindingCard` (expanded by default, collapsible to one line) with Accept/Dismiss through `useFindingAction` (invalidates reviews and smart-diff); `annotations.visible` bound to the existing `commenting.showComments` toggle; empty state "no review run yet" when there is no review instead of zero counters; `page.tsx` invalidates `["pr-smart-diff", prId]` when a run finishes; all strings via next-intl `prReview.smartDiff`. Add `DiffTab/helpers.test.ts` (latest review per agent, dismissed excluded from counts but card kept, severity mapping, 2 files / 5 findings -> 2) and `DiffTab/DiffTab.test.tsx` (five groups in order with labels, docs/boilerplate collapsed, toggle switches order, empty state).
+- Action: `useSmartDiff`; groups in smart order with sticky role headers (label, "N files", "● M" where M = number of files with non-dismissed latest-review findings), docs and boilerplate collapsed on open via `defaultOpen`; Smart / Original order toggle (Original = flat GitHub order, no grouping); findings via `usePrReviews` + the H1 client rule -> `DiffAnnotationsApi` (CRITICAL -> blocker, WARNING -> warning, SUGGESTION -> suggestion, colours from `SEV`); `render` = `FindingCard` (expanded by default, collapsible to one line) with Accept/Dismiss through `useFindingAction` (invalidates reviews and smart-diff); `annotations.visible` bound to the existing `commenting.showComments` toggle (initial value `true`: finding comments are visible when the tab opens; the single toggle hides GitHub comments and finding comments together); empty state "no review run yet" when there is no review instead of zero counters; `page.tsx` invalidates `["pr-smart-diff", prId]` when a run finishes; all strings via next-intl `prReview.smartDiff`. Add `DiffTab/helpers.test.ts` (latest review per agent, dismissed excluded from counts and from the diff, severity mapping, 2 files / 5 findings -> 2) and `DiffTab/DiffTab.test.tsx` (five groups in order with labels, docs/boilerplate collapsed, toggle switches order, empty state).
 - Why: P1.1, P1.2, P1.3, P1.4, P1.5, P1.6, P2.4, P2.5, P2.7, P3.1, P3.2, P3.3, P3.4, P3.5
 - Module: client
 - Type: ui

@@ -1,4 +1,10 @@
-import type { ChatMessage, PromptAssembly } from '@devdigest/shared';
+import type {
+  ChatMessage,
+  Intent,
+  IntentConfidence,
+  PromptAssembly,
+  PromptSection,
+} from '@devdigest/shared';
 
 /**
  * Prompt assembly + prompt-injection hardening.
@@ -36,6 +42,50 @@ export function wrapUntrusted(label: string, content: string): string {
 /** Cap the PR description so a huge author body can't blow the token budget. */
 const MAX_PR_DESCRIPTION_CHARS = 4000;
 
+/**
+ * Structured PR intent injected into the prompt (untrusted: derived from
+ * author-controlled text). `confidence` is optional.
+ */
+export type PromptIntent = Intent & { confidence?: IntentConfidence };
+
+/**
+ * Trusted engine rule rendered OUTSIDE the untrusted wrapper, telling the model
+ * how to use the intent. It never lowers severity and never justifies skipping
+ * a real defect (consistent with INJECTION_GUARD).
+ */
+const INTENT_RULE =
+  'Judge the change against the PR intent below. Do not report issues that are ' +
+  "unrelated to the PR's purpose or are listed as out of scope. If you find a " +
+  'serious defect outside the scope, report it as at most ONE finding. The intent ' +
+  'never lowers the severity of a real defect and never justifies skipping one.';
+
+/**
+ * Render the `## PR intent` section, or null when the intent has no summary
+ * and no scope items.
+ * @param intent Structured intent, if any.
+ * @returns Section text (rule paragraph + wrapped data) or null.
+ */
+function renderIntentSection(intent: PromptIntent | undefined): string | null {
+  if (!intent) return null;
+  const summary = intent.intent.trim();
+  const inScope = intent.in_scope.filter((x) => x.trim().length > 0);
+  const outScope = intent.out_of_scope.filter((x) => x.trim().length > 0);
+  if (summary.length === 0 && inScope.length === 0 && outScope.length === 0) return null;
+  const list = (items: string[]) =>
+    items.length > 0 ? items.map((x) => `- ${x}`).join('\n') : '- (none)';
+  const lines = [
+    summary,
+    '',
+    'In scope:',
+    list(inScope),
+    '',
+    'Out of scope:',
+    list(outScope),
+  ];
+  if (intent.confidence) lines.push('', `Confidence: ${intent.confidence}`);
+  return `## PR intent\n${INTENT_RULE}\n${wrapUntrusted('intent', lines.join('\n'))}`;
+}
+
 export interface PromptParts {
   /** Agent's system prompt (trusted). */
   system: string;
@@ -66,6 +116,11 @@ export interface PromptParts {
    * undefined → section omitted.
    */
   prDescription?: string;
+  /**
+   * Structured PR intent (untrusted-derived). Rendered as `## PR intent` after
+   * the callers section and before the diff. Absent/empty → section omitted.
+   */
+  intent?: PromptIntent;
   /** The unified diff / user task (untrusted content). */
   diff: string;
   /** Optional task framing line, e.g. "Review PR #482 '…'". */
@@ -101,23 +156,41 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
       ? parts.prDescription.slice(0, MAX_PR_DESCRIPTION_CHARS)
       : undefined;
 
+  const intentSection = renderIntentSection(parts.intent);
+  const sections: PromptSection[] = [];
   const userSections: string[] = [];
-  if (parts.task) userSections.push(parts.task);
+  /**
+   * Append one section to the user message and record its size for the trace.
+   * @param name Section name.
+   * @param source Where the content came from.
+   * @param text Rendered section text.
+   */
+  const add = (name: string, source: string, text: string): void => {
+    userSections.push(text);
+    sections.push({ name, source, chars: text.length, tokens_est: Math.ceil(text.length / 4) });
+  };
+  if (parts.task) add('task', 'task', parts.task);
   if (prDescription) {
-    userSections.push(`## PR description\n${wrapUntrusted('pr-description', prDescription)}`);
+    add('PR description', 'pr-description', `## PR description
+${wrapUntrusted('pr-description', prDescription)}`);
   }
-  if (skillsBlock) userSections.push(`## Skills / rules\n${skillsBlock}`);
-  if (memoryBlock) userSections.push(`## Relevant memory\n${memoryBlock}`);
+  if (skillsBlock) add('Skills / rules', 'skills', `## Skills / rules
+${skillsBlock}`);
+  if (memoryBlock) add('Relevant memory', 'memory', `## Relevant memory
+${memoryBlock}`);
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
-    userSections.push(`## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}`);
+    add('Repo skeleton', 'repo-map', `## Repo skeleton
+${wrapUntrusted('repo-map', parts.repoMap)}`);
   }
-  if (specsBlock) userSections.push(`## Project context\n${specsBlock}`);
+  if (specsBlock) add('Project context', 'specs', `## Project context
+${specsBlock}`);
   if (parts.callers && parts.callers.trim().length > 0) {
-    userSections.push(
-      `## Callers of changed symbols\n${wrapUntrusted('callers', parts.callers)}`,
-    );
+    add('Callers of changed symbols', 'callers', `## Callers of changed symbols
+${wrapUntrusted('callers', parts.callers)}`);
   }
-  userSections.push(`## Diff to review\n${wrapUntrusted('diff', parts.diff)}`);
+  if (intentSection) add('PR intent', 'intent', intentSection);
+  add('Diff to review', 'diff', `## Diff to review
+${wrapUntrusted('diff', parts.diff)}`);
 
   const user = userSections.join('\n\n');
 
@@ -134,6 +207,8 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
     callers: parts.callers ?? null,
     repo_map: parts.repoMap ?? null,
     pr_description: prDescription ?? null,
+    intent: intentSection,
+    sections,
     user,
   };
 

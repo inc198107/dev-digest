@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, PrFile, ReviewRecord, SmartDiffResponse } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
@@ -99,20 +100,22 @@ describe("DiffTab", () => {
     ]);
   });
 
-  it("collapses docs and boilerplate until their header is clicked", () => {
+  it("collapses docs and boilerplate until their header is clicked", async () => {
     state.smart = smart;
+    const user = userEvent.setup();
     mount();
     expect(screen.getByText("src/core.ts")).toBeInTheDocument();
     expect(screen.queryByText("README.md")).not.toBeInTheDocument();
     expect(screen.queryByText("pnpm-lock.yaml")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Docs/ }));
-    expect(screen.getByText("README.md")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Docs/ }));
+    expect(await screen.findByText("README.md")).toBeInTheDocument();
   });
 
-  it("renders files in GitHub order in Original order", () => {
+  it("renders files in GitHub order in Original order", async () => {
     state.smart = smart;
+    const user = userEvent.setup();
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Original order" }));
+    await user.click(screen.getByRole("button", { name: "Original order" }));
     const rendered = [...document.body.textContent!.matchAll(/(src\/[\w.]+|README\.md|pnpm-lock\.yaml)/g)]
       .map((m) => m[1])
       .filter((p, i, a) => a.indexOf(p) === i);
@@ -126,13 +129,14 @@ describe("DiffTab", () => {
     expect(screen.getByText(/No review yet/)).toBeInTheDocument();
   });
 
-  it("restores the grouped view when going back to Smart order", () => {
+  it("restores the grouped view when going back to Smart order", async () => {
     state.smart = smart;
+    const user = userEvent.setup();
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Original order" }));
+    await user.click(screen.getByRole("button", { name: "Original order" }));
     expect(screen.queryByRole("button", { name: /Core/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Smart order" }));
-    expect(screen.getByRole("button", { name: /Core/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Smart order" }));
+    expect(await screen.findByRole("button", { name: /Core/ })).toBeInTheDocument();
     expect(screen.getByText(/grouped by role/)).toBeInTheDocument();
   });
 
@@ -151,8 +155,9 @@ describe("DiffTab", () => {
     expect(screen.getByLabelText("1 file with findings")).toHaveTextContent("1");
   });
 
-  it("sends accept and dismiss for a finding card shown in the diff", () => {
+  it("sends accept and dismiss for a finding card shown in the diff", async () => {
     state.smart = smart;
+    const user = userEvent.setup();
     state.reviews = [
       reviewWith([
         {
@@ -172,9 +177,9 @@ describe("DiffTab", () => {
       ]),
     ];
     mount();
-    fireEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    await user.click(screen.getByRole("button", { name: /Accept/ }));
     expect(mutate).toHaveBeenCalledWith({ findingId: "f1", action: "accept", prId: "pr1" });
-    fireEvent.click(screen.getByRole("button", { name: /Dismiss/ }));
+    await user.click(screen.getByRole("button", { name: /Dismiss/ }));
     expect(mutate).toHaveBeenCalledWith({ findingId: "f1", action: "dismiss", prId: "pr1" });
   });
 });

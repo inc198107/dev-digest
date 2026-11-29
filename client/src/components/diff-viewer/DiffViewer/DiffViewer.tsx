@@ -30,9 +30,9 @@ export function DiffViewer({
   }
   return (
     <div style={s.list}>
-      {files.map((f, i) => (
+      {files.map((f) => (
         <FileCard
-          key={i}
+          key={f.path}
           file={f}
           commenting={commenting}
           annotations={annotations?.forFile(f.path)}

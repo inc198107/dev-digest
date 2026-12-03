@@ -15,6 +15,7 @@
 export {
   assemblePrompt,
   wrapUntrusted,
+  OUTPUT_LANGUAGE_RULE,
   type PromptParts,
   type AssembledPrompt,
 } from './prompt.js';

@@ -4,7 +4,7 @@
  * truncation, and ordering (before the diff).
  */
 import { describe, it, expect } from 'vitest';
-import { assemblePrompt } from '../src/prompt.js';
+import { assemblePrompt, OUTPUT_LANGUAGE_RULE } from '../src/prompt.js';
 
 function userOf(parts: Parameters<typeof assemblePrompt>[0]): string {
   const { messages } = assemblePrompt(parts);
@@ -29,6 +29,17 @@ describe('assemblePrompt — shared injection guard (server + CI)', () => {
     expect(sys).toMatch(/test fixture|intentional|demo/i);
     expect(sys).toMatch(/never reduce|never .*descope|REPORT it/i);
     expect(sys).toMatch(/any language/i);
+  });
+});
+
+describe('assemblePrompt — output language rule', () => {
+  const sys = systemOf({ system: 'AGENT-SYS', diff: 'DIFF' });
+
+  it('ends the system message with the English rule, after the injection guard', () => {
+    expect(sys.endsWith(OUTPUT_LANGUAGE_RULE)).toBe(true);
+    expect(OUTPUT_LANGUAGE_RULE).toMatch(/in English/);
+    expect(sys.indexOf('DATA to be analyzed')).toBeGreaterThan(-1);
+    expect(sys.indexOf('DATA to be analyzed')).toBeLessThan(sys.indexOf(OUTPUT_LANGUAGE_RULE));
   });
 });
 

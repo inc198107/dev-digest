@@ -160,6 +160,53 @@ export interface ConventionListView {
   readonly last_scan_at: string | null;
 }
 
+/** Why a blast map is incomplete (mirrors the shared `BlastDegradedReason`). */
+export type BlastReasonView = 'flag_off' | 'index_failed' | 'index_partial' | 'repo_too_large' | 'no_data';
+
+/** A symbol declared in a changed file. */
+export interface BlastChangedSymbolView {
+  readonly name: string;
+  readonly file: string;
+  readonly kind: string;
+}
+
+/** A function that calls a changed symbol. */
+export interface BlastCallerView {
+  readonly name: string;
+  readonly file: string;
+  readonly line: number;
+}
+
+/** One changed symbol with its callers and the endpoints and crons that depend on it. */
+export interface BlastDownstreamView {
+  readonly symbol: string;
+  /** Declaring file of the symbol. */
+  readonly file: string;
+  /** Capped and ordered by the server. */
+  readonly callers: readonly BlastCallerView[];
+  /** Callers before the cap. */
+  readonly total_callers: number;
+  readonly endpoints_affected: readonly string[];
+  readonly crons_affected: readonly string[];
+}
+
+/** Result of `GET /pulls/:id/blast` (mirrors the shared `BlastRadius`). */
+export interface BlastRadiusView {
+  readonly changed_symbols: readonly BlastChangedSymbolView[];
+  readonly downstream: readonly BlastDownstreamView[];
+  readonly summary: string;
+  readonly totals: {
+    readonly symbols: number;
+    readonly callers: number;
+    readonly endpoints: number;
+    readonly crons: number;
+  };
+  readonly degraded: boolean;
+  readonly reason: BlastReasonView | null;
+  readonly indexed_sha: string | null;
+  readonly limits: { readonly max_callers_per_symbol: number; readonly bfs_depth: number };
+}
+
 /**
  * The DevDigest HTTP API as the tools see it. Every method rejects with {@link ApiFailure}.
  * The surface is deliberately narrow: reads, the two idempotent sync reads, and the single
@@ -187,6 +234,8 @@ export interface DevDigestApi {
   reviewsForPull(prId: string, options?: CallOptions): Promise<ReviewView[]>;
   /** `GET /repos/:id/conventions`. */
   conventions(repoId: string, options?: CallOptions): Promise<ConventionListView>;
+  /** `GET /pulls/:id/blast`: reads the repo-intel index; a 404 means the PR is unknown. */
+  blastRadius(prId: string, options?: CallOptions): Promise<BlastRadiusView>;
 }
 
 /** Time source; injected so waits are testable. */

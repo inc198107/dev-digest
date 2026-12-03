@@ -11,7 +11,6 @@ export const ERROR_CODES = [
   'run_not_found',
   'no_review',
   'invalid_arguments',
-  'not_implemented',
   'api_error',
   'request_timeout',
   'request_cancelled',

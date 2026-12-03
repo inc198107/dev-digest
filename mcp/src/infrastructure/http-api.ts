@@ -4,6 +4,7 @@ import { type Logger, silentLogger } from '../logger.js';
 import {
   ActiveRunViewSchema,
   AgentViewSchema,
+  BlastRadiusViewSchema,
   ConventionListViewSchema,
   ErrorEnvelopeSchema,
   LookupDetailsSchema,
@@ -254,6 +255,20 @@ export function createHttpApi(options: HttpApiOptions): DevDigestApi {
         route: 'GET /repos/:id/conventions',
         timeoutMs: timeouts.readMs,
         schema: ConventionListViewSchema,
+        ...read(o),
+      }),
+
+    /**
+     * Uses the slow timeout: with no usable index the API falls back to a best-effort ripgrep
+     * scan of the clone, which can outlast the 15 s read timeout on a big repo.
+     */
+    blastRadius: (prId, o) =>
+      request({
+        method: 'GET',
+        path: `/pulls/${enc(prId)}/blast`,
+        route: 'GET /pulls/:id/blast',
+        timeoutMs: timeouts.slowMs,
+        schema: BlastRadiusViewSchema,
         ...read(o),
       }),
   };

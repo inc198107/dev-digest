@@ -90,7 +90,6 @@ describe('messages', () => {
       messages.runNotFound('r'),
       messages.noReview('a/b', 1, 'x', ['y']),
       messages.invalidArguments('p', 'e'),
-      messages.notImplemented(),
       messages.apiError(404),
       messages.requestTimeout('u'),
       messages.requestCancelled(),
@@ -105,9 +104,11 @@ describe('messages', () => {
     expect(o.data).toEqual({ status: 'running', run_id: 'run-9', next: 'call get_findings with run_id' });
   });
 
-  it('describes the blast radius stub', () => {
-    const o = messages.notImplemented();
-    expect(o.code).toBe('not_implemented');
-    expect(o.message).toContain('M4 Blast Radius');
+  it('words the rate limit generally for a custom note', () => {
+    expect(messages.rateLimited().next).toContain('review starts');
+    const o = messages.rateLimited('blast radius reads are limited to 60 per minute');
+    expect(o.code).toBe('rate_limited');
+    expect(o.next).toContain('60 per minute');
+    expect(o.next).not.toContain('review starts');
   });
 });

@@ -1,18 +1,59 @@
 {
+  "title": "Blast radius",
+  "loading": "Loading blast radius",
+  "error": {
+    "title": "Couldn't load the blast radius",
+    "fallback": "The blast radius of this pull request could not be loaded."
+  },
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "symbols": "{count, plural, one {symbol} other {symbols}}",
+    "callers": "{count, plural, one {caller} other {callers}}",
+    "endpoints": "{count, plural, one {endpoint} other {endpoints}}",
+    "crons": "{count, plural, one {cron/job} other {cron/jobs}}"
   },
   "view": {
     "tree": "tree",
     "graph": "graph"
   },
-  "callerCount": "{count} callers",
-  "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
+  "callerCountCapped": "{shown} of {total} callers",
+  "noSymbols": "No changed symbols were found in this pull request.",
+  "noDownstream": "{count, plural, one {# changed symbol} other {# changed symbols}}, no downstream callers found.",
+  "noCallersGroup": "{count, plural, one {# symbol without callers} other {# symbols without callers}}",
+  "endpoints": "Endpoints",
+  "crons": "Cron/jobs",
+  "toggle": {
+    "expand": "Expand {symbol}",
+    "collapse": "Collapse {symbol}"
+  },
+  "openOnGithub": "Open {location} on GitHub",
+  "indexedAt": "Indexed at {sha}",
+  "limits": "Top {max} callers per symbol · endpoints and cron jobs within {depth, plural, one {# import hop} other {# import hops}}",
+  "degraded": {
+    "badge": "Incomplete index",
+    "reason": {
+      "index_partial": "The index is only partly built, so some callers may be missing.",
+      "no_data": "This repository has no index yet; the result comes from a best-effort scan.",
+      "index_failed": "The last indexing run failed; the result comes from a best-effort scan.",
+      "flag_off": "Repo intelligence is turned off; the result comes from a best-effort scan.",
+      "repo_too_large": "The repository is too large to index completely, so some callers may be missing."
+    }
+  },
+  "resync": {
+    "cta": "Resync index",
+    "waiting": "Resyncing…",
+    "error": "Couldn't start the resync.",
+    "timeout": "The resync is taking longer than expected. Reload the page later."
+  },
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "legend": {
+      "label": "Graph legend",
+      "symbol": "Changed symbol",
+      "caller": "Callers",
+      "endpoint": "Endpoints",
+      "cron": "Cron/jobs"
+    }
   }
 }

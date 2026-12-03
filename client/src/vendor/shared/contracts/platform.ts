@@ -170,8 +170,11 @@ export type RepoFullName = z.infer<typeof RepoFullName>;
 export const PullLookupQuery = z.object({
   /** Repository as `owner/name`. */
   repo: RepoFullName,
-  /** GitHub PR number; coerced from the query string, must be a positive integer. */
-  number: z.coerce.number().int().positive(),
+  /**
+   * GitHub PR number; coerced from the query string, must be a positive integer that fits
+   * Postgres `integer` (int4), so an oversized value is a 422 instead of a database error.
+   */
+  number: z.coerce.number().int().positive().max(2_147_483_647),
 });
 export type PullLookupQuery = z.infer<typeof PullLookupQuery>;
 

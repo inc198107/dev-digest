@@ -93,7 +93,12 @@ d('GET /pulls/lookup (Testcontainers pg)', () => {
   });
 
   it('answers 422 for an invalid repo or number', async () => {
-    for (const [repo, number] of [['bad', '1'], ['acme/payments-api', '0'], ['acme/payments-api', 'x']] as const) {
+    for (const [repo, number] of [
+      ['bad', '1'],
+      ['acme/payments-api', '0'],
+      ['acme/payments-api', 'x'],
+      ['acme/payments-api', '2147483648'],
+    ] as const) {
       const res = await lookup(repo, number);
       expect(res.statusCode).toBe(422);
       expect(res.json().error.code).toBe('validation_error');

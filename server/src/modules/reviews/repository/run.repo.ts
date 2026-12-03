@@ -1,7 +1,8 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
-import type { RunSummary, RunTrace } from '@devdigest/shared';
+import { RunStatus } from '@devdigest/shared';
+import type { RunDetail, RunSummary, RunTrace } from '@devdigest/shared';
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -210,4 +211,62 @@ export async function saveRunTrace(db: Db, runId: string, trace: RunTrace): Prom
 export async function getRunTrace(db: Db, runId: string): Promise<RunTrace | undefined> {
   const [row] = await db.select().from(t.runTraces).where(eq(t.runTraces.runId, runId));
   return row ? (row.trace as RunTrace) : undefined;
+}
+
+/** A run joined with its agent and the PR it ran on; the review is attached by the caller. */
+export type RunDetailBase = Omit<RunDetail, 'review'>;
+
+/**
+ * One run with its agent name and PR coordinates (workspace-scoped).
+ * @param db - database handle
+ * @param workspaceId - tenancy scope; filters `agent_runs.workspace_id`
+ * @param runId - `agent_runs.id`
+ * @returns the run without its review, or undefined when absent in the workspace
+ * @throws Error when `agent_runs.status` holds a value outside {@link RunStatus} (corrupt row)
+ */
+export async function getRunDetailBase(
+  db: Db,
+  workspaceId: string,
+  runId: string,
+): Promise<RunDetailBase | undefined> {
+  const [row] = await db
+    .select({
+      run: t.agentRuns,
+      agentName: t.agents.name,
+      prId: t.pullRequests.id,
+      prNumber: t.pullRequests.number,
+      repoFullName: t.repos.fullName,
+    })
+    .from(t.agentRuns)
+    .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
+    .leftJoin(t.pullRequests, eq(t.pullRequests.id, t.agentRuns.prId))
+    .leftJoin(t.repos, eq(t.repos.id, t.pullRequests.repoId))
+    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.workspaceId, workspaceId)));
+  if (!row) return undefined;
+  const { run } = row;
+  const status = RunStatus.safeParse(run.status);
+  if (!status.success) {
+    throw new Error(`agent_runs ${run.id} has unknown status ${JSON.stringify(run.status)}`);
+  }
+  return {
+    run_id: run.id,
+    agent_id: run.agentId,
+    agent_name: row.agentName ?? null,
+    provider: run.provider,
+    model: run.model,
+    status: status.data,
+    error: run.error,
+    duration_ms: run.durationMs,
+    tokens_in: run.tokensIn,
+    tokens_out: run.tokensOut,
+    findings_count: run.findingsCount,
+    grounding: run.grounding,
+    ran_at: run.ranAt ? run.ranAt.toISOString() : null,
+    score: run.score,
+    blockers: run.blockers,
+    cost_usd: run.costUsd,
+    pr_id: row.prId ?? null,
+    repo_full_name: row.repoFullName ?? null,
+    pr_number: row.prNumber ?? null,
+  };
 }

@@ -14,6 +14,7 @@ aliases, not published modules):
 | `server/`        | `@devdigest/api`            | Fastify API + Drizzle/Postgres (pgvector)             | 3001 |
 | `client/`        | `@devdigest/web`            | Next.js 15 web app (the studio)                       | 3000 |
 | `reviewer-core/` | `@devdigest/reviewer-core`  | Pure review engine: diff → prompt → LLM → findings    | —    |
+| `mcp/`           | `@devdigest/mcp`            | Stdio MCP server: DevDigest tools for Claude Code     | —    |
 | `e2e/`           | `@devdigest/e2e`            | Deterministic browser e2e (agent-browser)             | —    |
 | `server/src/vendor/shared` | `@devdigest/shared` | Zod contracts shared across every package             | —    |
 
@@ -61,6 +62,7 @@ Each package has its own README with deeper diagrams:
 [`client`](client/README.md) (UI route map) ·
 [`server`](server/README.md) (API map) ·
 [`reviewer-core`](reviewer-core/README.md) (review pipeline) ·
+[`mcp`](mcp/README.md) (MCP tools) ·
 [`e2e`](e2e/README.md).
 
 ## What works on day 1
@@ -72,6 +74,14 @@ Each package has its own README with deeper diagrams:
 - **View diff** — GitHub-like diff in the browser.
 - **Agents** — two built-in reviewers (General + Security); create/edit your own (model + system prompt).
 - **Run a review** — single-pass analysis returning structured findings (severity + score), with the grounding gate and repo-map context working from the start.
+
+## Use DevDigest from Claude Code
+
+The `mcp/` package is a local stdio MCP server that lets Claude Code list reviewer agents, run one
+on a pull request, and read findings and repo conventions from the running API (milestone M4).
+One-time: `cd mcp && npm ci`. Then start the stack (`./scripts/dev.sh`), open `claude` from the
+repo root and approve the project server `devdigest` once. Setup, tools and limits:
+[`mcp/README.md`](mcp/README.md).
 
 ## Roadmap
 
@@ -143,6 +153,7 @@ path filter — full strategy in **[`TESTING.md`](TESTING.md)**.
 | server unit (hermetic) | `server-unit.yml` | no |
 | server integration (real Postgres) | `server-integration.yml` | yes |
 | reviewer-core (engine) | `reviewer-core.yml` | no |
+| mcp (stdio MCP server) | `mcp.yml` | no |
 | web e2e (agent-browser, real stack) | `e2e-web.yml` | yes |
 
 Server tests split by filename: `*.it.test.ts` are DB-backed (testcontainers

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Finding, Verdict } from './findings.js';
+import { RunSummary } from './trace.js';
 import { Intent, IntentConfidence, IntentMissingContext, IntentSource, SmartDiff } from './brief.js';
 
 /**
@@ -80,3 +81,25 @@ export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 /** Smart-diff response for a PR (the SmartDiff). */
 export const SmartDiffResponse = SmartDiff;
 export type SmartDiffResponse = z.infer<typeof SmartDiffResponse>;
+
+/** Lifecycle status of a review run (`agent_runs.status`). */
+export const RunStatus = z.enum(['running', 'done', 'failed', 'cancelled']);
+export type RunStatus = z.infer<typeof RunStatus>;
+
+/**
+ * Response of `GET /runs/:id`: the run summary with a strict status enum, the PR it ran
+ * on and the review it produced.
+ */
+export const RunDetail = RunSummary.omit({ status: true }).extend({
+  /** Run lifecycle status. */
+  status: RunStatus,
+  /** Id of the reviewed pull request; null when the run has no PR. */
+  pr_id: z.string().nullable(),
+  /** Full name of the PR's repo; null when the run has no PR. */
+  repo_full_name: z.string().nullable(),
+  /** GitHub PR number; null when the run has no PR. */
+  pr_number: z.number().int().nullable(),
+  /** Review produced by the run; null until the run is done (or when none was saved). */
+  review: ReviewRecord.nullable(),
+});
+export type RunDetail = z.infer<typeof RunDetail>;

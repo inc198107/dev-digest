@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "devdigest": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["mcp/node_modules/tsx/dist/cli.mjs", "mcp/src/main.ts"],
+      "env": {
+        "DEVDIGEST_API_URL": "${DEVDIGEST_API_URL:-http://localhost:3001}",
+        "DEVDIGEST_WEB_URL": "${DEVDIGEST_WEB_URL:-http://localhost:3000}",
+        "DEVDIGEST_MCP_RUN_TIMEOUT_MS": "${DEVDIGEST_MCP_RUN_TIMEOUT_MS:-600000}"
+      }
+    }
+  }
+}

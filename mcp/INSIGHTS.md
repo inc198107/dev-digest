@@ -1,0 +1,22 @@
+# mcp — Insights
+
+> Lessons for this module, written via `/engineering-insights`. Read before working here.
+> One entry = one actionable fact a cold reader can apply: `YYYY-MM-DD · area · what to do — why`.
+> If it is obvious to anyone reading the code, do not write it. Add new entries; rewrite or delete
+> an existing one only after verifying in the session that it is obsolete, and note the evidence.
+
+## What Works
+<!-- Approaches and solutions that worked here. -->
+
+## What Doesn't Work
+<!-- Dead ends and anti-patterns. The most skipped section and the most valuable one. -->
+- 2026-12-02 · result shape (`presentation/result.ts`, spike G3) · Check what the model actually sees in a live Claude Code session before choosing a result shape — a token A/B (shape B +2812 vs A +3294 tokens) only proved Claude sees one representation, not which; Claude Code 2.1.334 showed only `structuredContent`, dropping the `<untrusted>` marker and `Next:` hints, which forced the switch to text-only.
+- 2026-12-02 · `.mcp.json` launch checks · Prove a new launch config with a local JSON-RPC handshake over stdin (`initialize` + `notifications/initialized`, then `tools/list`) before any `claude -p` run — the spike burned 7 of its 10 headless runs on a `${CLAUDE_PROJECT_DIR}` config that never connected (`CONNECTION_CLOSED`).
+
+## Codebase Patterns
+<!-- Conventions and architectural decisions not stated in CLAUDE.md or README.md. -->
+- 2026-12-02 · `src/infrastructure/api-views.ts` · Type each zod 4 response schema as `z.ZodType<PortView>` and add `Assert<Fits<SharedType, PortView>>` checks when a contract or view changes — drift between the zod 3 shared contract, the port view and the adapter then fails `npm run typecheck` without importing shared at runtime.
+
+## Tool & Library Notes
+<!-- Dependency quirks: versions, flags, platform issues. -->
+- 2026-12-02 · zod 4.6.7 `z.uuid()` (`tools/get-findings.ts` `run_id`) · Use v4-shaped ids in fixtures (`11111111-1111-4111-8111-111111111111`) or `z.guid()` for lenient input — `z.uuid()` checks the RFC version/variant bits, so `00000000-0000-0000-0000-000000000001` fails; real run ids are `gen_random_uuid()` v4 and pass.

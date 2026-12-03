@@ -13,6 +13,7 @@
 
 ## Codebase Patterns
 <!-- Conventions and architectural decisions not stated in CLAUDE.md or README.md. -->
+- 2026-12-03 · `src/prompt.ts` `OUTPUT_LANGUAGE_RULE` · End every new LLM system message with the exported `OUTPUT_LANGUAGE_RULE` (after `INJECTION_GUARD` in `assemblePrompt`) — without it an OpenRouter model answered the Security Reviewer run on `inc198107/dev-digest` #4 in Chinese; spec `specs/output-language-rule.md`.
 
 ## Tool & Library Notes
 <!-- Dependency quirks: versions, flags, platform issues. -->

@@ -65,12 +65,12 @@ Each module owns its routes (`modules/<name>/routes.ts`). Grouped by domain:
 flowchart TB
   subgraph Repos_PRs["Repos & PRs"]
     repos["repos<br/>/repos"]
-    pulls["pulls<br/>/pulls/:id · /pulls/:id/comments"]
+    pulls["pulls<br/>/pulls/lookup · /pulls/:id · /pulls/:id/comments"]
     intent["intent<br/>GET /pulls/:id/intent · POST /pulls/:id/intent/recompute (5/min)"]
     polling["polling<br/>/repos/:id/poll"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id · /runs/:id/(events|trace)"]
   end
   subgraph Agents["Agents & Skills Lab"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -86,6 +86,24 @@ flowchart TB
   end
   HEALTH["/health (liveness) · /health/ready (DB ping → 200/503)"]
 ```
+
+### Read routes for the MCP server
+
+Both are read-only, workspace-scoped and use the shared error envelope
+(`{ error: { code, message, details } }`). Contracts live in `@devdigest/shared`
+(`PullLookupResult`, `RunDetail`). The `mcp/` module calls them (see `../mcp/README.md`).
+
+- `GET /pulls/lookup?repo=owner/name&number=N` returns `PullLookupResult` (`repo_id`,
+  `repo_full_name`, `pr_id`, `number`, `title`, `status`, `head_sha`, `updated_at`). The repo name
+  is matched case-insensitively. It never syncs with GitHub. The static path wins over
+  `/pulls/:id`. Errors: 422 `validation_error` for a bad `repo` or `number`; 404 `not_found` whose
+  `details.reason` is `repo_not_connected` (no such repo in the workspace) or `pr_not_synced`
+  (repo known, PR not imported; `details` also carries `repo_id`).
+- `GET /runs/:id` returns `RunDetail`: the run summary with `status`
+  (`running | done | failed | cancelled`), `error`, times, cost, agent, `pr_id`, `repo_full_name`,
+  `pr_number` and `review` (a `ReviewRecord` or `null`; not null once `status` is `done`).
+  Errors: 422 for a non-uuid id; 404 `not_found` ("Run not found") when the run does not exist or
+  belongs to another workspace. A status outside the four values in the DB is a 500.
 
 ## Environment
 

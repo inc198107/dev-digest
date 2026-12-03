@@ -21,6 +21,7 @@ review); milestones M1–M8 add features back (see `README.md#roadmap`).
 | `server/` | Fastify API :3001, DB schema, repo-intel (`src/modules/repo-intel/`) | pnpm |
 | `client/` | Next.js studio :3000 | pnpm |
 | `reviewer-core/` | review engine, imported by server as TS source | npm |
+| `mcp/` | stdio MCP server `devdigest` for Claude Code (thin client over the API) | npm |
 | `e2e/` | deterministic browser flows | npm |
 | `docs/` | cross-module docs (`docs/agent-prompts/`) | — |
 | `specs/` | cross-module feature specs (`specs/_TEMPLATE.md`) | — |
@@ -37,6 +38,7 @@ cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, hermetic
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd client && pnpm test && pnpm typecheck
 cd reviewer-core && npm test && npm run typecheck
+cd mcp && npm ci && npm test && npm run typecheck
 ./scripts/e2e.sh                     # hermetic e2e stack on ports 5433/3101/3100
 node .claude/skills/pr-self-review/scripts/install-hooks.mjs    # once per clone: pre-push gate
 ```
@@ -58,6 +60,8 @@ node .claude/skills/pr-self-review/scripts/install-hooks.mjs    # once per clone
 - The server does NOT migrate on boot. `pnpm db:seed` is mandatory, not optional: the
   no-auth provider resolves the seeded user and workspace on every request.
 - `reviewer-core` needs its own `npm ci`, otherwise the API crashes with ERR_MODULE_NOT_FOUND.
+- `mcp/` needs its own `npm ci`, the DevDigest API running, and Claude Code started from the repo root
+  (project `.mcp.json` uses relative paths); a new project server must be approved once in `claude`.
 - Seeded agents use provider `openrouter`; reviews fail without `OPENROUTER_API_KEY`.
 - Review run state (RunBus) and the job queue live in API memory: one API instance per DB,
   and a restart orphans running runs (reaped on next boot).

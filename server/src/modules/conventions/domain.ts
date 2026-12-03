@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { wrapUntrusted } from '@devdigest/reviewer-core';
+import { OUTPUT_LANGUAGE_RULE, wrapUntrusted } from '@devdigest/reviewer-core';
 import { MAX_CONVENTION_RULE_CHARS, type ConventionCandidate } from '@devdigest/shared';
 import {
   EXTRACTION_SYSTEM_PROMPT,
@@ -211,7 +211,7 @@ export function extractionPrompt(repoName: string, files: ScanFiles): PromptText
       ? [`Config files (${files.configs.length}), ESLint, TypeScript and Prettier settings:`, ...fileBlocks(files.configs)]
       : [];
   return {
-    system: EXTRACTION_SYSTEM_PROMPT,
+    system: `${EXTRACTION_SYSTEM_PROMPT}\n\n${OUTPUT_LANGUAGE_RULE}`,
     user: [
       `Repository: ${repoName}`,
       'Each line of every file below starts with its line number.',

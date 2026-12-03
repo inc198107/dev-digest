@@ -1,4 +1,4 @@
-import { wrapUntrusted } from '@devdigest/reviewer-core';
+import { OUTPUT_LANGUAGE_RULE, wrapUntrusted } from '@devdigest/reviewer-core';
 import type {
   ChatMessage,
   IntentConfidence,
@@ -543,7 +543,7 @@ export function buildClassifierMessages(input: {
     for (const d of docs) parts.push(wrapUntrusted(safeLabel(`ref:${d.kind}:${d.ref}`), d.content));
   }
   return [
-    { role: 'system', content: INTENT_CLASSIFIER_SYSTEM_PROMPT },
+    { role: 'system', content: `${INTENT_CLASSIFIER_SYSTEM_PROMPT}\n\n${OUTPUT_LANGUAGE_RULE}` },
     { role: 'user', content: parts.join('\n') },
   ];
 }

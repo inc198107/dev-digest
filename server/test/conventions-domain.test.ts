@@ -16,6 +16,7 @@ import {
   type SourceFile,
 } from '../src/modules/conventions/domain.js';
 import { MAX_CONVENTION_RULE_CHARS } from '@devdigest/shared';
+import { OUTPUT_LANGUAGE_RULE } from '@devdigest/reviewer-core';
 
 /**
  * Conventions domain rules, pure: how the files a scan reads fit the budget, the prompt, and how
@@ -222,6 +223,7 @@ describe('extractionPrompt', () => {
   it('numbers every line and wraps each file as untrusted data', () => {
     const { system, user } = extractionPrompt('payments-api', { configs: [], sources: [USERS] });
     expect(system).toContain('<untrusted>');
+    expect(system.endsWith(OUTPUT_LANGUAGE_RULE)).toBe(true);
     expect(user).toContain('<untrusted source="file:src/api/users.ts">');
     expect(user).toContain('4|   const user = await db.users.find(id);');
   });

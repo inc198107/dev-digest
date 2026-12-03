@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import type { Finding } from '@devdigest/shared';
@@ -140,4 +140,32 @@ export async function setFindingDismissed(
     .where(eq(t.findings.id, findingId))
     .returning();
   return row;
+}
+
+/**
+ * The newest review produced by a run, with its findings.
+ * @param db - database handle
+ * @param workspaceId - tenancy scope; filters `reviews.workspace_id`
+ * @param runId - `reviews.run_id`
+ * @returns the review and its findings in a stable order (file, start line, id), so callers
+ *   that page by offset never skip or repeat a finding; undefined when the run saved none
+ */
+export async function getReviewForRun(
+  db: Db,
+  workspaceId: string,
+  runId: string,
+): Promise<{ review: ReviewRow; findings: FindingRow[] } | undefined> {
+  const [review] = await db
+    .select()
+    .from(t.reviews)
+    .where(and(eq(t.reviews.runId, runId), eq(t.reviews.workspaceId, workspaceId)))
+    .orderBy(desc(t.reviews.createdAt))
+    .limit(1);
+  if (!review) return undefined;
+  const findings = await db
+    .select()
+    .from(t.findings)
+    .where(eq(t.findings.reviewId, review.id))
+    .orderBy(asc(t.findings.file), asc(t.findings.startLine), asc(t.findings.id));
+  return { review, findings };
 }

@@ -10,7 +10,8 @@
  *
  * Env:
  *   E2E_BASE_URL       web app origin (default http://localhost:3000)
- *   AGENT_BROWSER_BIN  binary name/path (default "agent-browser")
+ *   AGENT_BROWSER_BIN  binary name/path (default "agent-browser"; on Windows the native
+ *                      exe under %APPDATA%/npm is auto-detected, see lib/resolve-bin.ts)
  *   E2E_STEP_TIMEOUT   per-command timeout in ms (default 60000)
  *
  * Specs target read-only seeded data, so nothing here triggers an LLM call or
@@ -29,6 +30,7 @@ import {
   type FlowResult,
   type StepResult,
 } from "./lib/assert.js";
+import { resolveBin } from "./lib/resolve-bin.js";
 
 const exec = promisify(execFile);
 
@@ -37,7 +39,7 @@ const SPECS_DIR = join(HERE, "specs");
 const RESULTS_DIR = join(HERE, "test-results");
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
-const BIN = process.env.AGENT_BROWSER_BIN ?? "agent-browser";
+const BIN = resolveBin({ env: process.env, platform: process.platform, arch: process.arch });
 const STEP_TIMEOUT = Number(process.env.E2E_STEP_TIMEOUT ?? 60_000);
 
 /** Run one agent-browser command; resolve with its stdout, reject on non-zero exit. */

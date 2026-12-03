@@ -12,7 +12,7 @@ import {
 import * as messages from '../domain/messages.js';
 import { ok, type ToolOutcome } from '../domain/outcome.js';
 import { parseRepoRef } from '../domain/repo-ref.js';
-import { SEVERITIES, type Severity } from '../domain/severity.js';
+import { SEVERITIES } from '../domain/severity.js';
 
 /** Description shown to the model (D6: key words first, short). */
 const DESCRIPTION =
@@ -163,7 +163,7 @@ async function byRun(runId: string, args: Args, ctx: ToolContext): Promise<ToolO
       format: args.response_format ?? 'concise',
       limit: args.limit ?? DEFAULT_FINDINGS_LIMIT,
       offset: args.offset ?? 0,
-      ...(args.min_severity === undefined ? {} : { minSeverity: args.min_severity as Severity }),
+      ...(args.min_severity === undefined ? {} : { minSeverity: args.min_severity }),
     },
   );
   return donePayload(payload, { mode: 'run', runId });
@@ -215,7 +215,7 @@ async function byPull(
     format: args.response_format ?? 'concise',
     limit: args.limit ?? DEFAULT_FINDINGS_LIMIT,
     offset: args.offset ?? 0,
-    ...(args.min_severity === undefined ? {} : { minSeverity: args.min_severity as Severity }),
+    ...(args.min_severity === undefined ? {} : { minSeverity: args.min_severity }),
     ...(running ? { newerRunId: running.run_id } : {}),
   });
   return donePayload(payload, addressing);

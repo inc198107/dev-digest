@@ -1,6 +1,6 @@
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { Finding, RunSummary, RunTrace } from '@devdigest/shared';
+import { ReviewRecord, type Finding, type RunDetail, type RunSummary, type RunTrace } from '@devdigest/shared';
 
 /**
  * A2 — review data-access. The ONLY layer touching the DB for the review
@@ -20,6 +20,7 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
+import { reviewToDto } from './helpers.js';
 import * as pullRepo from './repository/pull.repo.js';
 import * as skillUsageRepo from './repository/skill-usage.repo.js';
 import type { SkillFindingCategoryRow, SkillRunUsageResult } from './repository/skill-usage.repo.js';
@@ -82,6 +83,23 @@ export class ReviewRepository {
   /** All runs for a PR (any status), newest first — the PR run history. */
   listRunsForPull(workspaceId: string, prId: string): Promise<RunSummary[]> {
     return runRepo.listRunsForPull(this.db, workspaceId, prId);
+  }
+
+  /**
+   * One run with its PR coordinates and the review it produced (workspace-scoped).
+   * @param workspaceId Tenant scope.
+   * @param runId The run id (agent_runs.id).
+   * @returns The {@link RunDetail}, or null when the run does not exist in the workspace.
+   */
+  async getRunDetail(workspaceId: string, runId: string): Promise<RunDetail | null> {
+    const base = await runRepo.getRunDetailBase(this.db, workspaceId, runId);
+    if (!base) return null;
+    const found = await reviewRepo.getReviewForRun(this.db, workspaceId, runId);
+    const dto = found ? reviewToDto(found.review, found.findings, base.agent_name, base.cost_usd) : null;
+    const review: RunDetail['review'] = dto
+      ? { ...dto, verdict: ReviewRecord.shape.verdict.catch(null).parse(dto.verdict) }
+      : null;
+    return { ...base, review };
   }
 
   /** USD cost per run id (workspace-scoped) — joins reviews to their run's cost. */

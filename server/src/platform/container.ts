@@ -41,6 +41,7 @@ import type { ConventionsUnitOfWork, RepoSources } from '../modules/conventions/
 import { RepoRepository } from '../modules/repos/repository.js';
 import { resolveFeatureModel } from '../modules/settings/feature-models.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
+import { PullsRepository } from '../modules/pulls/repository.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { EXCLUDED_DIRS } from '../modules/repo-intel/constants.js';
@@ -106,6 +107,7 @@ export class Container {
   private _agentsRepo?: AgentsRepository;
   private _agentsUow?: AgentsUnitOfWork;
   private _reviewRepo?: ReviewRepository;
+  private _pullsRepo?: PullsRepository;
   private _repoIntel?: RepoIntel;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
@@ -148,6 +150,11 @@ export class Container {
   /** Transactions for the agents use cases (insert/update + version snapshot). */
   get agentsUow(): AgentsUnitOfWork {
     return (this._agentsUow ??= new DrizzleAgentsUnitOfWork(this.db));
+  }
+
+  /** Pulls persistence (list cost/findings rows, PR lookup by repo name + number). */
+  get pullsRepo(): PullsRepository {
+    return (this._pullsRepo ??= new PullsRepository(this.db));
   }
 
   get reviewRepo(): ReviewRepository {

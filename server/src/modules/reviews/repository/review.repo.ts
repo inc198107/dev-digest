@@ -141,3 +141,26 @@ export async function setFindingDismissed(
     .returning();
   return row;
 }
+
+/**
+ * The newest review produced by a run, with its findings.
+ * @param db - database handle
+ * @param workspaceId - tenancy scope; filters `reviews.workspace_id`
+ * @param runId - `reviews.run_id`
+ * @returns the review and its findings, or undefined when the run saved none
+ */
+export async function getReviewForRun(
+  db: Db,
+  workspaceId: string,
+  runId: string,
+): Promise<{ review: ReviewRow; findings: FindingRow[] } | undefined> {
+  const [review] = await db
+    .select()
+    .from(t.reviews)
+    .where(and(eq(t.reviews.runId, runId), eq(t.reviews.workspaceId, workspaceId)))
+    .orderBy(desc(t.reviews.createdAt))
+    .limit(1);
+  if (!review) return undefined;
+  const findings = await db.select().from(t.findings).where(eq(t.findings.reviewId, review.id));
+  return { review, findings };
+}

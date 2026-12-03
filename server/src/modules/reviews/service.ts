@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Container } from '../../platform/container.js';
-import type { FindingActionKind, RunEventKind, RunTrace, SmartDiff } from '@devdigest/shared';
+import type { FindingActionKind, RunDetail, RunEventKind, RunTrace, SmartDiff } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
+import type { RunDetailReader } from './ports.js';
 import { type ReviewDto, type ReviewDtoFinding } from './helpers.js';
 import { ReviewRunExecutor, type Logger } from './run-executor.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
@@ -202,5 +203,30 @@ export class ReviewService {
 
   async getRunTrace(runId: string): Promise<RunTrace | undefined> {
     return this.repo.getRunTrace(runId);
+  }
+}
+
+/** Narrow dependencies of {@link RunDetailService}. */
+export interface RunDetailServiceDeps {
+  reader: RunDetailReader;
+}
+
+/**
+ * Use case: read one review run (status, PR coordinates, produced review). Kept apart from
+ * {@link ReviewService}, which still takes the whole container.
+ */
+export class RunDetailService {
+  constructor(private readonly deps: RunDetailServiceDeps) {}
+
+  /**
+   * @param workspaceId - workspace scope
+   * @param runId - run id
+   * @returns the {@link RunDetail}
+   * @throws NotFoundError when the run does not exist in the workspace
+   */
+  async getRunDetail(workspaceId: string, runId: string): Promise<RunDetail> {
+    const detail = await this.deps.reader.getRunDetail(workspaceId, runId);
+    if (!detail) throw new NotFoundError('Run not found');
+    return detail;
   }
 }

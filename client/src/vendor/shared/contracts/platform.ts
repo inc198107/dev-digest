@@ -155,6 +155,53 @@ export type Repo = z.infer<typeof Repo>;
 export const PrStatus = z.enum(['needs_review', 'reviewed', 'stale', 'open', 'closed', 'merged']);
 export type PrStatus = z.infer<typeof PrStatus>;
 
+/**
+ * `owner/name` of a GitHub repository (e.g. `acme/payments-api`). Both segments allow
+ * letters, digits, `_`, `.` and `-`; length is capped at 200. Comparison against stored
+ * names is case-insensitive (GitHub semantics) and is done by the server, not here.
+ */
+export const RepoFullName = z
+  .string()
+  .max(200)
+  .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+export type RepoFullName = z.infer<typeof RepoFullName>;
+
+/** Query of `GET /pulls/lookup`: resolve a synced PR by repo full name and PR number. */
+export const PullLookupQuery = z.object({
+  /** Repository as `owner/name`. */
+  repo: RepoFullName,
+  /** GitHub PR number; coerced from the query string, must be a positive integer. */
+  number: z.coerce.number().int().positive(),
+});
+export type PullLookupQuery = z.infer<typeof PullLookupQuery>;
+
+/**
+ * Why a lookup returned 404 (carried in the error envelope `details.reason`):
+ * `repo_not_connected` — no such repo in the workspace; `pr_not_synced` — the repo is
+ * connected but the PR is not imported yet.
+ */
+export const PullLookupNotFoundReason = z.enum(['repo_not_connected', 'pr_not_synced']);
+export type PullLookupNotFoundReason = z.infer<typeof PullLookupNotFoundReason>;
+
+/** Response of `GET /pulls/lookup`: the identifiers and headline data of a synced PR. */
+export const PullLookupResult = z.object({
+  /** Id of the connected repo. */
+  repo_id: z.string(),
+  /** Repo full name as stored (original casing). */
+  repo_full_name: z.string(),
+  /** Id of the pull request row; used by the review endpoints. */
+  pr_id: z.string(),
+  /** GitHub PR number. */
+  number: z.number().int(),
+  title: z.string(),
+  status: PrStatus,
+  /** Head commit sha the PR was last synced at. */
+  head_sha: z.string(),
+  /** Last update time (ISO string); null when unknown. */
+  updated_at: z.string().nullable(),
+});
+export type PullLookupResult = z.infer<typeof PullLookupResult>;
+
 /** One finding of a PR's latest review batch, as the PR-list popover shows it. */
 export const PrFindingItem = Finding.pick({
   id: true,

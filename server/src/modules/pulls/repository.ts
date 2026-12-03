@@ -1,16 +1,65 @@
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { PrStatus } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { BatchRunRow } from './cost.js';
 import type { PrFindingRow } from './findings.js';
+import type { LookupPull, LookupRepo, PullLookupStore } from './ports.js';
 
 /**
  * Pulls data-access for NEW queries. The legacy list/detail SQL still lives
  * inline in `routes.ts`; do not add more there. Every query is scoped by
  * `workspaceId` (tenancy guard).
  */
-export class PullsRepository {
+export class PullsRepository implements PullLookupStore {
   constructor(private db: Db) {}
+
+  /** @inheritdoc */
+  async findRepoByFullName(workspaceId: string, fullNameLower: string): Promise<LookupRepo | null> {
+    const [row] = await this.db
+      .select({ id: t.repos.id, fullName: t.repos.fullName })
+      .from(t.repos)
+      .where(and(eq(t.repos.workspaceId, workspaceId), sql`lower(${t.repos.fullName}) = ${fullNameLower}`))
+      .orderBy(t.repos.createdAt, t.repos.id)
+      .limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * @inheritdoc
+   * @throws Error when the stored status is not a known `PrStatus` (corrupt data, reported as 500)
+   */
+  async findPullByNumber(workspaceId: string, repoId: string, number: number): Promise<LookupPull | null> {
+    const [row] = await this.db
+      .select({
+        id: t.pullRequests.id,
+        number: t.pullRequests.number,
+        title: t.pullRequests.title,
+        status: t.pullRequests.status,
+        headSha: t.pullRequests.headSha,
+        updatedAt: t.pullRequests.updatedAt,
+      })
+      .from(t.pullRequests)
+      .where(
+        and(
+          eq(t.pullRequests.workspaceId, workspaceId),
+          eq(t.pullRequests.repoId, repoId),
+          eq(t.pullRequests.number, number),
+        ),
+      )
+      .limit(1);
+    if (!row) return null;
+    const status = PrStatus.safeParse(row.status);
+    if (!status.success) throw new Error(`Pull request ${row.id} has unknown status "${row.status}"`);
+    return {
+      id: row.id,
+      number: row.number,
+      title: row.title,
+      status: status.data,
+      headSha: row.headSha,
+      updatedAt: row.updatedAt?.toISOString() ?? null,
+    };
+  }
 
   /**
    * Batched agent runs of the given PRs, newest first — input of `latestBatchCostByPr`

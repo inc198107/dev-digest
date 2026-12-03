@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { PrMeta, PrDetail, GitHubClient, PrReviewComment } from '@devdigest/shared';
-import { PrCommentInput } from '@devdigest/shared';
+import { PrCommentInput, PullLookupQuery, PullLookupResult } from '@devdigest/shared';
 import * as t from '../../db/schema.js';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
@@ -10,7 +10,7 @@ import { AppError, NotFoundError } from '../../platform/errors.js';
 import { deriveReviewStatus } from './status.js';
 import { latestBatchCostByPr, latestBatchRunIdsByPr } from './cost.js';
 import { summarizeFindingsByPr } from './findings.js';
-import { PullsRepository } from './repository.js';
+import { PullLookupService } from './service.js';
 
 /**
  * F1 — pulls module. PR import via Octokit (list + per-PR detail).
@@ -25,7 +25,21 @@ import { PullsRepository } from './repository.js';
 export default async function pullsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
-  const pullsRepo = new PullsRepository(container.db);
+  const pullsRepo = container.pullsRepo;
+  const lookupService = new PullLookupService({ store: pullsRepo });
+
+  /**
+   * Resolves a synced PR by `owner/name` + number. Static path: wins over `/pulls/:id`.
+   * 404 `not_found` carries `details.reason` (`repo_not_connected` | `pr_not_synced` + `repo_id`).
+   */
+  app.get(
+    '/pulls/lookup',
+    { schema: { querystring: PullLookupQuery, response: { 200: PullLookupResult } } },
+    async (req): Promise<PullLookupResult> => {
+      const { workspaceId } = await getContext(container, req);
+      return lookupService.lookup(workspaceId, req.query.repo, req.query.number);
+    },
+  );
 
   app.get('/repos/:id/pulls', { schema: { params: IdParams } }, async (req): Promise<PrMeta[]> => {
     const { workspaceId } = await getContext(container, req);

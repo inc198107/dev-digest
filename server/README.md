@@ -68,6 +68,7 @@ flowchart TB
     pulls["pulls<br/>/pulls/lookup · /pulls/:id · /pulls/:id/comments"]
     intent["intent<br/>GET /pulls/:id/intent · POST /pulls/:id/intent/recompute (5/min)"]
     polling["polling<br/>/repos/:id/poll"]
+    blast["blast<br/>GET /pulls/:id/blast (60/min)"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id · /runs/:id/(events|trace)"]
@@ -89,9 +90,9 @@ flowchart TB
 
 ### Read routes for the MCP server
 
-Both are read-only, workspace-scoped and use the shared error envelope
+All three are read-only, workspace-scoped and use the shared error envelope
 (`{ error: { code, message, details } }`). Contracts live in `@devdigest/shared`
-(`PullLookupResult`, `RunDetail`). The `mcp/` module calls them (see `../mcp/README.md`).
+(`PullLookupResult`, `RunDetail`, `BlastRadius`). The `mcp/` module calls them (see `../mcp/README.md`).
 
 - `GET /pulls/lookup?repo=owner/name&number=N` returns `PullLookupResult` (`repo_id`,
   `repo_full_name`, `pr_id`, `number`, `title`, `status`, `head_sha`, `updated_at`). The repo name
@@ -104,6 +105,26 @@ Both are read-only, workspace-scoped and use the shared error envelope
   `pr_number` and `review` (a `ReviewRecord` or `null`; not null once `status` is `done`).
   Errors: 422 for a non-uuid id; 404 `not_found` ("Run not found") when the run does not exist or
   belongs to another workspace. A status outside the four values in the DB is a 500.
+- `GET /pulls/:id/blast` returns `BlastRadius`: `changed_symbols`, `downstream[]` (per changed
+  symbol: `symbol`, `file`, capped `callers` as `{ name, file, line }`, `total_callers` before the
+  cap, `endpoints_affected`, `crons_affected`), `summary`, `totals`, `degraded`, `reason`
+  (`flag_off | index_failed | index_partial | repo_too_large | no_data` or `null`), `indexed_sha` and
+  `limits` (`max_callers_per_symbol`, `bfs_depth`). Errors: 422 `validation_error` for a non-uuid id;
+  404 `not_found` ("Pull request not found") for an unknown PR or one of another workspace; 429 at
+  60 per minute. It reads the PR's stored `pr_files`, so call `GET /pulls/:id` first (the UI page
+  and the MCP tool do); an empty file list gives an empty map, not an error.
+
+## Blast Radius (non-obvious)
+
+`modules/blast/` (`BlastService` + a pure mapper in `domain.ts`) makes exactly one call to the
+repo-intel facade `getBlastRadius(repoId, changedFiles)` per request and groups the flat callers per
+changed symbol; no LLM, `summary` is built from numbers. On the persistent-index path only Postgres is
+read (symbols, resolved references, ranks, file facts, import edges): the clone is not read and the
+index is not rebuilt. The module writes one info line per request through the request logger
+(`event: 'blast_radius'`, `source: 'index' | 'scan'`, `degraded`, `reason`, counts, `duration_ms`; no
+paths or symbol names), so `LOG_LEVEL` must be `info` to see it. `source: 'scan'` means the best-effort
+clone scan ran because the index was unavailable. Semantics of the facade (per-symbol cap, degraded
+reasons, import walk): `src/modules/repo-intel/README.md`. Spec: `../specs/blast-radius.md`.
 
 ## Environment
 

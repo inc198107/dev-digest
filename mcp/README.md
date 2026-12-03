@@ -53,7 +53,7 @@ Names have no prefix; Claude Code shows them as `mcp__devdigest__<tool>`. Detail
 | `run_agent_on_pr` | Runs one agent on `repo` (`owner/name`) + `pr` and waits for the result; paid LLM | no |
 | `get_findings` | Findings of a finished review, by `run_id` or by `repo` + `pr` (+ `agent`) | yes |
 | `get_conventions` | Extracted conventions of a connected repo (accepted by default) | yes |
-| `get_blast_radius` | Registered stub: always `not_implemented` (planned for the M4 Blast Radius work) | yes |
+| `get_blast_radius` | What a PR can break: changed symbols, their callers (`file:line`), endpoints and cron jobs, from `GET /pulls/:id/blast` | yes |
 
 Typical flow: `list_agents` -> `run_agent_on_pr(repo, pr, agent)` -> `get_findings(run_id)` for
 more detail or further pages. The server `instructions` tell the model the same.
@@ -73,6 +73,18 @@ more detail or further pages. The server `instructions` tell the model the same.
 7. `done`: the compact findings payload. Budget exhausted: `status: "running"` with `run_id` and
    `next: "call get_findings with run_id"` (not an error). `failed` / `cancelled`: `isError` with
    the reason and a next step.
+
+### `get_blast_radius` flow
+
+1. `GET /pulls/lookup` (with the same one-time PR sync as above), then `GET /pulls/:id` so the PR's
+   files are stored.
+2. `GET /pulls/:id/blast` (limit 60/min on the API): the same map as the Blast radius block on the PR
+   Overview tab. 404 gives `pr_not_found`; 429 gives `rate_limited` with a hint about the 60/min limit.
+3. Answer: a trusted headline from numbers only (`Blast radius of owner/name PR #N: 2 changed symbols
+   · 3 callers · 3 endpoints · 0 cron/jobs.` plus a tail when the index is incomplete), one
+   `<untrusted>` JSON block (`index`, `totals`, `limits`, `symbols`, `no_callers`, `has_more`) in the
+   server's order, and a `Next:` line (Resync in the UI for an incomplete index, otherwise the Overview
+   link). Details in [`docs/tools.md`](docs/tools.md#get_blast_radius).
 
 ## Responses and errors
 
@@ -102,7 +114,7 @@ more detail or further pages. The server `instructions` tell the model the same.
   `.mcp.json` `args` made the server fail to connect in the spike.
 - **Run state is in API memory.** One API instance per DB; if the API restarts mid-review the run
   is reaped as `failed` on the next boot.
-- **Not included.** Real Blast Radius, MCP prompts and resources, an HTTP transport, any write to
+- **Not included.** The Blast Radius graph and prior-PR views, MCP prompts and resources, an HTTP transport, any write to
   GitHub, auto-connecting a repo. The seeded PR #482 of `acme/payments-api` is read-only for manual
   checks.
 

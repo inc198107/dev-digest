@@ -100,6 +100,17 @@ export const RunStats = z.object({
 });
 export type RunStats = z.infer<typeof RunStats>;
 
+/** Why a selected project-context document was not injected into a run. */
+export const SpecSkipReason = z.enum(['missing', 'too_large', 'unreadable', 'not_allowed', 'no_clone']);
+export type SpecSkipReason = z.infer<typeof SpecSkipReason>;
+
+/** A project-context document that was selected for a run but skipped. */
+export const SpecSkipped = z.object({
+  path: z.string(),
+  reason: SpecSkipReason,
+});
+export type SpecSkipped = z.infer<typeof SpecSkipped>;
+
 /** The single-document trace stored in `run_traces.trace`. */
 export const RunTrace = z.object({
   config: z.object({
@@ -116,6 +127,8 @@ export const RunTrace = z.object({
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
   specs_read: z.array(z.string()),
+  /** Optional: traces persisted before project context lack it. */
+  specs_skipped: z.array(SpecSkipped).optional(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

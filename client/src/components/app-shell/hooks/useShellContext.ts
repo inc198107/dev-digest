@@ -57,9 +57,15 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
     [repos, repoId, t, deleteRepo, router],
   );
 
+  const navLabel = React.useCallback(
+    (key: string) => (t.has(`nav.${key}`) ? t(`nav.${key}`) : undefined),
+    [t],
+  );
+
   return React.useMemo<ShellContext>(
     () => ({
       Link,
+      navLabel,
       activeKey: activeKeyFor(pathname),
       repoId,
       repos: repos.map(toShellRepo),
@@ -75,6 +81,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
       prCount: pulls?.filter((p) => p.status === "needs_review").length || undefined,
     }),
     [
+      navLabel,
       pathname,
       repoId,
       repos,

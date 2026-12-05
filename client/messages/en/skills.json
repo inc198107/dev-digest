@@ -65,6 +65,7 @@
     "disabled": "disabled",
     "tabs": {
       "config": "Config",
+      "context": "Project context to use",
       "preview": "Preview",
       "stats": "Stats",
       "versions": "Versions"

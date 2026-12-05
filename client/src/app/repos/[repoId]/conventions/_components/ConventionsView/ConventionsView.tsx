@@ -14,11 +14,12 @@ import {
   useUpdateConvention,
 } from "@/lib/hooks/conventions";
 import { useSkills } from "@/lib/hooks/skills";
+import { agoSince } from "@/lib/relative-time";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { useToast } from "@/lib/toast";
 import { ConventionCard } from "../ConventionCard";
 import { CreateSkillModal } from "../CreateSkillModal";
-import { agoSince, evidenceFileCount } from "./helpers";
+import { evidenceFileCount } from "./helpers";
 import { s } from "./styles";
 
 /** Placeholder cards while the list loads. */

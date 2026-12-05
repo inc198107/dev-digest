@@ -46,7 +46,12 @@ import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { EXCLUDED_DIRS } from '../modules/repo-intel/constants.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
-import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
+import { type Tokenizer, TiktokenTokenizer, CachingTokenizer } from '../adapters/tokenizer/index.js';
+import { type ContextDocsReader, FsContextDocsReader } from '../adapters/context-docs/index.js';
+import { ProjectContextRepository, DrizzleContextUnitOfWork } from '../modules/project-context/repository.js';
+import { ProjectContextService } from '../modules/project-context/service.js';
+import type { ContextDirectory, ContextUnitOfWork } from '../modules/project-context/ports.js';
+import type { ProjectContextForRun } from '../modules/project-context/types.js';
 import { FflateZipReader } from '../adapters/archive/zip.js';
 import { HttpsTextFetcher } from '../adapters/web/text-fetcher.js';
 import { GitHubSkillSearch } from '../adapters/github/skill-search.js';
@@ -129,6 +134,13 @@ export class Container {
   private _intentDocuments?: IntentDocuments;
   private _intentService?: IntentService;
   private _promptLog?: PromptLog;
+  private _contextDocsReader?: ContextDocsReader;
+  private _contextTokenizer?: Tokenizer;
+  private _projectContextRepo?: ProjectContextRepository;
+  private _projectContextUow?: ContextUnitOfWork;
+  private _projectContextDirectory?: ContextDirectory;
+  private _projectContextService?: ProjectContextService;
+  private _projectContextForRun?: ProjectContextForRun;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -391,6 +403,80 @@ export class Container {
     if (this.overrides.tokenizer) return this.overrides.tokenizer;
     this._tokenizer ??= new TiktokenTokenizer();
     return this._tokenizer;
+  }
+
+  /** Guarded reader of the markdown documents in a repo clone (project context). */
+  get contextDocsReader(): ContextDocsReader {
+    return (this._contextDocsReader ??= new FsContextDocsReader());
+  }
+
+  /**
+   * Token counter of project context documents: the container tokenizer behind a content-keyed
+   * LRU cache, so repeated list requests do not re-encode unchanged files.
+   */
+  get contextTokenizer(): Tokenizer {
+    return (this._contextTokenizer ??= new CachingTokenizer(this.tokenizer));
+  }
+
+  /** Project context attachments persistence. */
+  get projectContextRepo(): ProjectContextRepository {
+    return (this._projectContextRepo ??= new ProjectContextRepository(this.db));
+  }
+
+  /** Transactions for replacing the attachments of an agent or skill. */
+  get projectContextUow(): ContextUnitOfWork {
+    return (this._projectContextUow ??= new DrizzleContextUnitOfWork(this.db));
+  }
+
+  /**
+   * What project context reads of the repos, agents and skills modules (workspace-scoped), as
+   * plain objects over their repositories.
+   * @returns The lazily built, cached directory.
+   */
+  get projectContextDirectory(): ContextDirectory {
+    return (this._projectContextDirectory ??= {
+      findRepo: async (workspaceId, repoId) => {
+        const row = await this.reposRepo.getById(workspaceId, repoId);
+        return row ? { id: row.id, clonePath: row.clonePath ?? null } : undefined;
+      },
+      findAgent: async (workspaceId, agentId) => {
+        const agent = await this.agentsRepo.get(workspaceId, agentId);
+        return agent ? { id: agent.id } : undefined;
+      },
+      findSkill: async (workspaceId, skillId) => {
+        const skill = await this.skillsRepo.get(workspaceId, skillId);
+        return skill ? { id: skill.id } : undefined;
+      },
+      enabledSkillsOf: async (workspaceId, agentId) => {
+        const skills = await this.skillsRepo.enabledForAgent(workspaceId, agentId);
+        return skills.map((s) => ({ id: s.id, name: s.name }));
+      },
+      agentIds: async (workspaceId) => (await this.agentsRepo.list(workspaceId)).map((a) => a.id),
+    });
+  }
+
+  /** The project context use cases, shared by the routes and the review run. */
+  get projectContextService(): ProjectContextService {
+    return (this._projectContextService ??= new ProjectContextService({
+      reader: this.contextDocsReader,
+      tokens: this.contextTokenizer,
+      store: this.projectContextRepo,
+      uow: this.projectContextUow,
+      directory: this.projectContextDirectory,
+      folders: this.config.contextFolders,
+      now: () => new Date(),
+    }));
+  }
+
+  /**
+   * The port the review run calls at its start to collect the documents it injects.
+   * @returns The lazily built, cached port over `projectContextService`.
+   */
+  get projectContextForRun(): ProjectContextForRun {
+    const service = this.projectContextService;
+    return (this._projectContextForRun ??= {
+      collect: (workspaceId, agentId, repoId) => service.collectForRun(workspaceId, agentId, repoId),
+    });
   }
 
   /**

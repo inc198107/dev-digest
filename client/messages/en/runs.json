@@ -33,6 +33,14 @@
       "provider": "Provider",
       "memoryPulled": "Memory pulled",
       "specsRead": "Specs read",
+      "specsSkipped": "Specs skipped",
+      "skipReason": {
+        "missing": "file no longer exists",
+        "too_large": "file too large",
+        "unreadable": "file could not be read",
+        "not_allowed": "path not allowed",
+        "no_clone": "repository clone unavailable"
+      },
       "items": "{count, plural, one {# item} other {# items}}",
       "none": "none",
       "skillsLoaded": "Skills loaded"
@@ -48,7 +56,7 @@
       "skills": "Skills (dynamic)",
       "memory": "Memory (dynamic)",
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
-      "specs": "Project context (dynamic)",
+      "specs": "Project context — attached specs",
       "callers": "Callers of changed symbols — repo-intel (dynamic)",
       "user": "User / diff (dynamic)",
       "copy": "Copy",

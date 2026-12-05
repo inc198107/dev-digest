@@ -135,4 +135,39 @@ describe('reviewPullRequest (engine)', () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s === 'sess-abc')).toBe(true);
   });
+
+  it('map-reduce: same number of LLM calls with and without documents, each call carries the section', async () => {
+    const raw =
+      'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,1 +1,2 @@\n x\n+a1\n' +
+      'diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1,1 +1,2 @@\n y\n+b1';
+    const diff = await new MockGitClient({ diff: raw }).diff();
+    expect(diff.files.length).toBe(2);
+    const clean = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
+
+    const run = async (specs?: { path: string; text: string }[]) => {
+      const llm = new MockLLMProvider('openai', { structured: clean });
+      const outcome = await reviewPullRequest({
+        systemPrompt: 's',
+        model: 'm',
+        diff,
+        llm,
+        specs,
+        strategy: 'map-reduce',
+        mapThresholdLines: 1,
+      });
+      const users = llm.calls
+        .filter((c) => c.method === 'completeStructured')
+        .map((c) => (c.req as { messages: { content: string }[] }).messages[1]!.content);
+      return { outcome, users };
+    };
+
+    const without = await run();
+    const withDocs = await run([{ path: 'docs/a.md', text: 'Rule A' }]);
+    expect(without.outcome.mode).toBe('map-reduce');
+    expect(withDocs.outcome.mode).toBe('map-reduce');
+    expect(withDocs.users.length).toBe(2);
+    expect(withDocs.users.length).toBe(without.users.length);
+    for (const u of withDocs.users) expect(u).toContain('## Project context');
+    for (const u of without.users) expect(u).not.toContain('## Project context');
+  });
 });

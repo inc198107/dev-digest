@@ -38,6 +38,36 @@ function renderBody(t: RunTrace) {
   return result;
 }
 
+describe("TraceBody project context", () => {
+  it("lists skipped specs with path and reason only when there are skips", () => {
+    const { unmount } = renderBody(trace({}));
+    expect(screen.queryByText("Specs skipped")).toBeNull();
+    unmount();
+    const t = trace({});
+    t.specs_skipped = [
+      { path: "docs/a.md", reason: "missing" },
+      { path: "docs/b.md", reason: "too_large" },
+    ];
+    renderBody(t);
+    expect(screen.getByText("Specs skipped")).toBeInTheDocument();
+    expect(screen.getByText("docs/a.md")).toBeInTheDocument();
+    expect(screen.getByText(/file no longer exists/)).toBeInTheDocument();
+    expect(screen.getByText("docs/b.md")).toBeInTheDocument();
+    expect(screen.getByText(/file too large/)).toBeInTheDocument();
+  });
+
+  it("labels the block and shows the whole long section untruncated", () => {
+    const body = "x".repeat(12000);
+    const specs = `## Project context\nFraming.\n<untrusted path="docs/a.md">\n${body}\n</untrusted>\n<untrusted path="docs/b.md">\nend-marker\n</untrusted>`;
+    renderBody(trace({ specs }));
+    expect(screen.getByText("Project context — attached specs")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Project context — attached specs"));
+    const pre = screen.getByText(/Framing\./, { selector: "pre" });
+    expect(pre.textContent).toBe(specs);
+    expect(pre.textContent?.length).toBeGreaterThan(10000);
+  });
+});
+
 describe("TraceBody skills", () => {
   it("lists each loaded skill and its tokens as its own prompt block", () => {
     renderBody(

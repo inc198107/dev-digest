@@ -1,0 +1,58 @@
+import type { CSSProperties } from "react";
+
+/** Styles of ContextAttachPanel (design: docs/design/context_docs.jsx ProjectContextList / SkillContextSection). */
+export const s = {
+  root: { maxWidth: 720 } satisfies CSSProperties,
+  header: { display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" } satisfies CSSProperties,
+  heading: { fontSize: 16, fontWeight: 700, margin: 0 } satisfies CSSProperties,
+  search: {
+    marginLeft: "auto",
+    display: "flex",
+    alignItems: "center",
+    gap: 7,
+    padding: "5px 10px",
+    borderRadius: 7,
+    border: "1px solid var(--border)",
+    background: "var(--bg-surface)",
+    width: 200,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    border: "none",
+    outline: "none",
+    background: "transparent",
+    color: "var(--text-primary)",
+    fontSize: 12,
+    fontFamily: "inherit",
+  } satisfies CSSProperties,
+  repoField: { display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 } satisfies CSSProperties,
+  repoLabel: { fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" } satisfies CSSProperties,
+  note: { fontSize: 12.5, color: "var(--text-muted)", margin: "0 0 12px", lineHeight: 1.5 } satisfies CSSProperties,
+  list: { display: "flex", flexDirection: "column", gap: 6 } satisfies CSSProperties,
+  group: { marginTop: 18 } satisfies CSSProperties,
+  groupTitle: {
+    fontSize: 10.5,
+    fontWeight: 700,
+    letterSpacing: "0.05em",
+    color: "var(--text-muted)",
+    textTransform: "uppercase",
+    margin: "0 0 4px",
+  } satisfies CSSProperties,
+  groupNote: { fontSize: 12, color: "var(--text-muted)", margin: "0 0 8px" } satisfies CSSProperties,
+  noMatches: { fontSize: 13, color: "var(--text-muted)", padding: "12px 4px" } satisfies CSSProperties,
+  footer: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 16,
+    paddingTop: 14,
+    borderTop: "1px solid var(--border)",
+  } satisfies CSSProperties,
+  total: (over: boolean): CSSProperties => ({
+    fontSize: 12,
+    fontWeight: 600,
+    color: over ? "var(--crit)" : "var(--text-secondary)",
+  }),
+} as const;

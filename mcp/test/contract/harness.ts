@@ -15,7 +15,7 @@ export interface Harness {
 
 /**
  * Connects an SDK client to a `createDevDigestServer` instance over the in-memory transport.
- * @param tools Optional tool override (defaults to the five-tool registry).
+ * @param tools Optional tool override (defaults to the six-tool registry).
  * @returns the harness
  */
 export async function connect(tools?: readonly AnyToolDefinition[]): Promise<Harness> {

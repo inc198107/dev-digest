@@ -6,6 +6,7 @@ import {
   type CallOptions,
   type ConventionListView,
   type DevDigestApi,
+  type PrBriefStateView,
   type PullLookupView,
   type RepoView,
   type ReviewView,
@@ -35,6 +36,8 @@ export interface FakeApi extends DevDigestApi {
   conventionList: ConventionListView;
   /** Map returned by `blastRadius`. */
   blastMap: BlastRadiusView;
+  /** State returned by `prBrief`; no brief and no generation by default. */
+  briefState: PrBriefStateView;
   /** Responses of successive `getRun` calls; the last one repeats. */
   runSequence: RunView[];
   /** Run returned by `startReview`. */
@@ -72,6 +75,7 @@ export function createFakeApi(): FakeApi {
       indexed_sha: null,
       limits: { max_callers_per_symbol: 20, bfs_depth: 2 },
     },
+    briefState: { brief: null, generating: false },
     runSequence: [],
     started: { run_id: 'run-1', agent_id: 'agent-1', agent_name: 'Security Reviewer' },
     failures: {},
@@ -140,6 +144,10 @@ export function createFakeApi(): FakeApi {
     async blastRadius(prId: string, o?: CallOptions) {
       enter('blastRadius', [prId, o]);
       return fake.blastMap;
+    },
+    async prBrief(prId: string, o?: CallOptions) {
+      enter('prBrief', [prId, o]);
+      return fake.briefState;
     },
   };
 

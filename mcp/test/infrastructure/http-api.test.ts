@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiFailure, type DevDigestApi } from '../../src/application/ports.js';
 import { createHttpApi } from '../../src/infrastructure/http-api.js';
 import { createFakeFetch, json, type FakeFetch } from '../fakes/fake-fetch.js';
-import { activeRun, agent, blast, convention, pull, repo, review, run } from '../fixtures/api-responses.js';
+import { activeRun, agent, blast, briefState, convention, pull, repo, review, run } from '../fixtures/api-responses.js';
 
 const BASE = 'http://localhost:3001';
 
@@ -71,6 +71,7 @@ describe('createHttpApi success paths', () => {
       if (req.url.includes('/pulls/lookup')) return json(pull());
       if (req.url.endsWith('/conventions')) return json({ candidates: [], last_scan_at: null });
       if (req.url.endsWith('/blast')) return json(blast());
+      if (req.url.endsWith('/brief')) return json(briefState());
       if (req.url.endsWith('/runs/active') || req.url.endsWith('/reviews') || req.url.endsWith('/agents') || req.url.endsWith('/repos')) return json([]);
       if (req.url.includes('/runs/')) return json(run());
       return json({});
@@ -87,6 +88,7 @@ describe('createHttpApi success paths', () => {
     await api.reviewsForPull('p');
     await api.conventions('r');
     await api.blastRadius('p');
+    await api.prBrief('p');
     const writes = fake.seen.filter((r) => r.method !== 'GET');
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({ method: 'POST', url: `${BASE}/pulls/p/review` });
@@ -107,6 +109,23 @@ describe('createHttpApi success paths', () => {
 
     const bad = createFakeFetch(() => json({ ...blast(), reason: 'bogus' }));
     expect((await failureOf(apiWith(bad).blastRadius('p'))).kind).toBe('bad_response');
+  });
+
+  it('reads GET /pulls/:id/brief with GET only, strips unknown keys and maps 404, 429 and a bad body', async () => {
+    const ok = createFakeFetch(() => json({ ...briefState(), extra: 'x' }));
+    const view = await apiWith(ok).prBrief('pr-482');
+    expect(view).toEqual(briefState());
+    expect(ok.seen.map((r) => [r.method, r.url])).toEqual([['GET', `${BASE}/pulls/pr-482/brief`]]);
+
+    const missing = createFakeFetch(() => json({ error: { code: 'not_found', message: 'PR not found' } }, 404));
+    const f404 = await failureOf(apiWith(missing).prBrief('p'));
+    expect([f404.kind, f404.route]).toEqual(['not_found', 'GET /pulls/:id/brief']);
+
+    const limited = createFakeFetch(() => json({ error: { code: 'rate_limited' } }, 429));
+    expect((await failureOf(apiWith(limited).prBrief('p'))).kind).toBe('rate_limited');
+
+    const bad = createFakeFetch(() => json({ brief: null, generating: 'yes' }));
+    expect((await failureOf(apiWith(bad).prBrief('p'))).kind).toBe('bad_response');
   });
 
   it('gives the blast call the slow timeout, not the read timeout', async () => {

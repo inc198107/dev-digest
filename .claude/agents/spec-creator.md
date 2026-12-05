@@ -171,7 +171,7 @@ Input: the phase 1 report (yours, or pasted by the caller) and the user's answer
 Spec: <path> (<Spec ID>, Status: draft)
 Summary: 3–5 lines
 AC: <n> · Edge cases: <n> · NEEDS CLARIFICATION: <n> — <list>
-Next: user review → the user sets Status: approved → planner
+Next: user review → the user sets Status: approved → implementation-planner
 ```
 
 ## Phase 3: REVISE

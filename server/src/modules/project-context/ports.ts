@@ -130,4 +130,9 @@ export interface ContextDirectory {
    * @returns Ids of every agent in the workspace.
    */
   agentIds(workspaceId: string): Promise<string[]>;
+  /**
+   * @param workspaceId Tenant scope.
+   * @returns Ids of the enabled agents in the workspace.
+   */
+  enabledAgentIds(workspaceId: string): Promise<string[]>;
 }

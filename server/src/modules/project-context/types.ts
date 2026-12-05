@@ -20,6 +20,17 @@ export interface RunProjectContext {
   skipped: SpecSkipped[];
 }
 
+/** Facade for collecting the spec documents of a repo across all enabled agents. */
+export interface ProjectContextForRepo {
+  /**
+   * Collect the spec documents of every enabled agent for a repo, each path once, ascending by path.
+   * @param workspaceId Tenant scope.
+   * @param repoId Repo id.
+   * @returns The documents and the skipped paths; both empty when the repo is not in the workspace.
+   */
+  collect(workspaceId: string, repoId: string): Promise<RunProjectContext>;
+}
+
 export interface ProjectContextForRun {
   /**
    * Collect the documents of a run. Reads the clone as it is now; a document that cannot be read

@@ -51,7 +51,7 @@ import { type ContextDocsReader, FsContextDocsReader } from '../adapters/context
 import { ProjectContextRepository, DrizzleContextUnitOfWork } from '../modules/project-context/repository.js';
 import { ProjectContextService } from '../modules/project-context/service.js';
 import type { ContextDirectory, ContextUnitOfWork } from '../modules/project-context/ports.js';
-import type { ProjectContextForRun } from '../modules/project-context/types.js';
+import type { ProjectContextForRepo, ProjectContextForRun } from '../modules/project-context/types.js';
 import { FflateZipReader } from '../adapters/archive/zip.js';
 import { HttpsTextFetcher } from '../adapters/web/text-fetcher.js';
 import { GitHubSkillSearch } from '../adapters/github/skill-search.js';
@@ -64,6 +64,18 @@ import type {
   IntentStore,
 } from '../modules/intent/ports.js';
 import type { BlastPullSource } from '../modules/blast/ports.js';
+import { BlastService } from '../modules/blast/service.js';
+import { BriefRepository } from '../modules/brief/repository.js';
+import { BRIEF_LLM_TIMEOUT_MS } from '../modules/brief/constants.js';
+import type {
+  BriefBlastSource,
+  BriefIntentSource,
+  BriefPullSource,
+  BriefRoleOf,
+  BriefStore,
+} from '../modules/brief/ports.js';
+import { classifyFile } from '../modules/reviews/smart-diff/classify.js';
+import { SingleAttemptLlm, createSingleAttemptLlm } from '../adapters/llm/single-attempt.js';
 import { createPromptLog, type PromptLog } from './prompt-log.js';
 
 /**
@@ -141,6 +153,12 @@ export class Container {
   private _projectContextDirectory?: ContextDirectory;
   private _projectContextService?: ProjectContextService;
   private _projectContextForRun?: ProjectContextForRun;
+  private _projectContextForRepo?: ProjectContextForRepo;
+  private briefLlmCache = new Map<string, LLMProvider>();
+  private _briefPullSource?: BriefPullSource;
+  private _briefIntentSource?: BriefIntentSource;
+  private _briefBlastSource?: BriefBlastSource;
+  private _briefStore?: BriefStore;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -452,6 +470,7 @@ export class Container {
         return skills.map((s) => ({ id: s.id, name: s.name }));
       },
       agentIds: async (workspaceId) => (await this.agentsRepo.list(workspaceId)).map((a) => a.id),
+      enabledAgentIds: async (ws) => (await this.agentsRepo.listEnabled(ws)).map((a) => a.id),
     });
   }
 
@@ -477,6 +496,112 @@ export class Container {
     return (this._projectContextForRun ??= {
       collect: (workspaceId, agentId, repoId) => service.collectForRun(workspaceId, agentId, repoId),
     });
+  }
+
+  /**
+   * The port that collects the spec documents of a repo across all enabled agents.
+   * @returns The lazily built, cached port over `projectContextService`.
+   */
+  get projectContextForRepo(): ProjectContextForRepo {
+    const service = this.projectContextService;
+    return (this._projectContextForRepo ??= {
+      collect: (workspaceId, repoId) => service.collectForRepo(workspaceId, repoId),
+    });
+  }
+
+  /**
+   * What the brief reads of a PR: the pull (workspace-scoped) and its stored files, over the
+   * review repository. There is no GitHub reader on purpose.
+   * @returns The lazily built, cached pull source.
+   */
+  get briefPullSource(): BriefPullSource {
+    return (this._briefPullSource ??= {
+      getPull: async (workspaceId, prId) => {
+        const pull = await this.reviewRepo.getPull(workspaceId, prId);
+        if (!pull) return undefined;
+        return {
+          id: pull.id,
+          repoId: pull.repoId,
+          number: pull.number,
+          title: pull.title,
+          body: pull.body,
+          headSha: pull.headSha,
+        };
+      },
+      getFiles: async (prId) => {
+        const rows = await this.reviewRepo.getPrFiles(prId);
+        return rows.map((r) => ({ path: r.path, additions: r.additions, deletions: r.deletions, patch: r.patch }));
+      },
+      currentHeadSha: async (workspaceId, prId) => (await this.reviewRepo.getPull(workspaceId, prId))?.headSha,
+    });
+  }
+
+  /**
+   * The stored intent of a PR (never computes one), over the intent store.
+   * @returns The lazily built, cached intent source.
+   */
+  get briefIntentSource(): BriefIntentSource {
+    return (this._briefIntentSource ??= {
+      get: async (workspaceId, prId) => {
+        const row = await this.intentStore.get(workspaceId, prId);
+        if (!row) return undefined;
+        return {
+          intent: row.intent,
+          in_scope: row.in_scope,
+          out_of_scope: row.out_of_scope,
+          sources: row.sources,
+          head_sha: row.head_sha,
+        };
+      },
+    });
+  }
+
+  /**
+   * The blast use case, built once for the brief.
+   * @returns The cached blast source.
+   */
+  get briefBlastSource(): BriefBlastSource {
+    return (this._briefBlastSource ??= new BlastService({
+      pulls: this.blastPullSource,
+      intel: this.repoIntel,
+      now: () => Date.now(),
+    }));
+  }
+
+  /** Role of a changed file by path (Smart Diff classification). */
+  get briefRoleOf(): BriefRoleOf {
+    return (path) => classifyFile(path);
+  }
+
+  /** Brief persistence (`pr_brief`). */
+  get briefStore(): BriefStore {
+    return (this._briefStore ??= new BriefRepository(this.db));
+  }
+
+  /**
+   * The provider client and model of the `risk_brief` feature, as a single-attempt provider: one
+   * request per generation, a real SDK timeout. This is the only way a provider is built for the brief.
+   * @param workspaceId Tenant scope.
+   * @returns The single-attempt client and the model id.
+   * @throws ConfigError when the provider's key is not configured.
+   */
+  async briefLlm(workspaceId: string): Promise<{ llm: LLMProvider; model: string }> {
+    const choice = await resolveFeatureModel(this, workspaceId, 'risk_brief');
+    const id = choice.provider;
+    const injected = this.overrides.llm?.[id];
+    if (injected) return { llm: new SingleAttemptLlm(injected, BRIEF_LLM_TIMEOUT_MS), model: choice.model };
+    const cached = this.briefLlmCache.get(id);
+    if (cached) return { llm: cached, model: choice.model };
+    const secretName =
+      id === 'openai' ? 'OPENAI_API_KEY' : id === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENROUTER_API_KEY';
+    const key = await this.secrets.get(secretName);
+    if (!key) throw new ConfigError(`${secretName} is not configured`);
+    const llm = createSingleAttemptLlm(id, key, {
+      timeoutMs: BRIEF_LLM_TIMEOUT_MS,
+      estimateCost: (model, tokensIn, tokensOut) => this.priceBook.estimate(model, tokensIn, tokensOut),
+    });
+    this.briefLlmCache.set(id, llm);
+    return { llm, model: choice.model };
   }
 
   /**
@@ -574,6 +699,7 @@ export class Container {
    */
   invalidateSecretCaches(): void {
     this.llmCache.clear();
+    this.briefLlmCache.clear();
     this._github = undefined;
     this._embedder = undefined;
   }

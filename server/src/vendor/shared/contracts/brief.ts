@@ -208,10 +208,52 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+/** One place the reviewer should read first: a file, a 1-based line of the new side and why. */
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().min(1),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
+/** The generated brief: summary, review focus and risks plus snapshots of the inputs used. */
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
+  summary: z.string(),
+  /** Snapshot of the stored intent used as input; null when none was available. */
+  intent: Intent.nullable(),
+  /** Snapshot of the blast map used as input; null when none was available. */
+  blast: BlastRadius.nullable(),
   risks: Risks,
+  review_focus: z.array(ReviewFocusItem),
+  /** Always `{ history: [] }` for now. */
   history: PrHistory,
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+/** A stored brief with generation metadata; `stale` is computed on read, not stored. */
+export const PrBriefRecord = z.object({
+  pr_id: z.string(),
+  head_sha: z.string(),
+  stale: z.boolean(),
+  generated_at: z.string(),
+  model: z.string(),
+  tokens_in: z.number().int().nonnegative(),
+  tokens_out: z.number().int().nonnegative(),
+  cost_usd: z.number().nullable(),
+  /** Human-readable notes about inputs that were missing or cut. */
+  missing: z.array(z.string()),
+  /** How many model items were dropped by validation or caps. */
+  dropped: z.object({
+    risks: z.number().int().nonnegative(),
+    review_focus: z.number().int().nonnegative(),
+  }),
+  brief: PrBrief,
+});
+export type PrBriefRecord = z.infer<typeof PrBriefRecord>;
+
+/** GET response: the stored brief (or null) and whether a generation is in flight. */
+export const PrBriefState = z.object({
+  brief: PrBriefRecord.nullable(),
+  generating: z.boolean(),
+});
+export type PrBriefState = z.infer<typeof PrBriefState>;

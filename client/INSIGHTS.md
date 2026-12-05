@@ -7,6 +7,7 @@
 
 ## What Works
 <!-- Approaches and solutions that worked here. -->
+- 2026-12-05 · page-view tests (`repos/[repoId]/context/…/ProjectContextView.test.tsx`) · Keep the feature's data hooks real and stub only `fetch`, keyed by `${method} ${new URL(url).pathname}${new URL(url).search}` (encoded `?path=` queries match, `NEXT_PUBLIC_API_BASE` does not matter), with a per-render `QueryClient` (`retry: false`) and `qc.clear()` + `vi.unstubAllGlobals()` in `afterEach`; mock only `AppShell`, `next/navigation` and `@/lib/repo-context` — the pr-self-review react-testing-library lane rated a page test that mocked the feature's own hooks as major, because a broken query key, URL or mapping stays invisible.
 
 ## What Doesn't Work
 <!-- Dead ends and anti-patterns. The most skipped section and the most valuable one. -->

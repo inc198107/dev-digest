@@ -98,6 +98,21 @@ describe('project context contracts', () => {
       if (!extra.success) expect(extra.error.issues[0]?.code).toBe('unrecognized_keys');
       expect(ContextAttachmentsBody.safeParse({ repo_id: REPO_ID, paths: [''] }).success).toBe(false);
     });
+
+    it('bounds the list to 1000 paths of at most 1024 characters', () => {
+      const paths = (n: number) => Array.from({ length: n }, (_, i) => `docs/${i}.md`);
+      expect(ContextAttachmentsBody.safeParse({ repo_id: REPO_ID, paths: paths(1000) }).success).toBe(true);
+      expect(ContextAttachmentsBody.safeParse({ repo_id: REPO_ID, paths: paths(1001) }).success).toBe(false);
+      const longest = `docs/${'a'.repeat(1016)}.md`;
+      expect(longest).toHaveLength(1024);
+      expect(ContextAttachmentsBody.safeParse({ repo_id: REPO_ID, paths: [longest] }).success).toBe(true);
+      expect(ContextAttachmentsBody.safeParse({ repo_id: REPO_ID, paths: [`${longest}x`] }).success).toBe(false);
+    });
+  });
+
+  it('bounds the document query path to 1024 characters', () => {
+    expect(ContextDocumentQuery.safeParse({ path: 'a'.repeat(1024) }).success).toBe(true);
+    expect(ContextDocumentQuery.safeParse({ path: 'a'.repeat(1025) }).success).toBe(false);
   });
 
   describe('RunTrace.specs_skipped', () => {

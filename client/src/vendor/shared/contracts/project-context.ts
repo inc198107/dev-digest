@@ -31,9 +31,21 @@ export const ContextDocumentList = z.object({
 });
 export type ContextDocumentList = z.infer<typeof ContextDocumentList>;
 
+/** Longest accepted repo-relative document path, in characters. */
+const CONTEXT_PATH_MAX = 1024;
+
+/**
+ * Most paths one attachment list may hold: twice the 500-document list cap (AC-8), so attachments
+ * whose files went missing still fit.
+ */
+const CONTEXT_ATTACHMENTS_MAX = 1000;
+
+/** A repo-relative document path sent by the client, bounded before any disk read. */
+const ContextPath = z.string().min(1).max(CONTEXT_PATH_MAX);
+
 /** `GET /repos/:id/context/document` query. */
 export const ContextDocumentQuery = z.object({
-  path: z.string().min(1),
+  path: ContextPath,
 });
 export type ContextDocumentQuery = z.infer<typeof ContextDocumentQuery>;
 
@@ -94,7 +106,8 @@ export const ContextAttachmentsBody = z
   .object({
     repo_id: z.string().uuid(),
     paths: z
-      .array(z.string().min(1))
+      .array(ContextPath)
+      .max(CONTEXT_ATTACHMENTS_MAX)
       .refine((p) => new Set(p).size === p.length, { message: 'paths must be unique' }),
   })
   .strict();

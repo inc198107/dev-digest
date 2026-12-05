@@ -10,16 +10,16 @@ import {
   SkillContext,
 } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
-import { CONTEXT_RATE_LIMIT, IdParams } from './schemas.js';
+import { CONTEXT_RATE_LIMIT, CONTEXT_SAVE_RATE_LIMIT, IdParams } from './schemas.js';
 
 /**
  * Project context routes (http ring): parse, one use-case call, typed response.
  *   GET /repos/:id/context                  document list of the repo (30/min)
  *   GET /repos/:id/context/document?path=   full text of one readable document (30/min)
  *   GET /agents/:id/context?repo_id=        attachments of an agent for a repo
- *   PUT /agents/:id/context                 replace them (422 for a path that cannot be attached)
+ *   PUT /agents/:id/context                 replace them (422 for a path that cannot be attached; 60/min)
  *   GET /skills/:id/context?repo_id=        attachments of a skill for a repo
- *   PUT /skills/:id/context                 replace them
+ *   PUT /skills/:id/context                 replace them (60/min)
  *
  * @param appBase Encapsulated Fastify instance for this module.
  * @returns Resolves when the routes are registered.
@@ -64,7 +64,10 @@ export default async function projectContextRoutes(appBase: FastifyInstance): Pr
 
   app.put(
     '/agents/:id/context',
-    { schema: { params: IdParams, body: ContextAttachmentsBody, response: { 200: AgentContext } } },
+    {
+      config: { rateLimit: CONTEXT_SAVE_RATE_LIMIT },
+      schema: { params: IdParams, body: ContextAttachmentsBody, response: { 200: AgentContext } },
+    },
     async (req) => {
       const { workspaceId } = await getContext(container, req);
       return service.saveAgentContext(workspaceId, req.params.id, req.body);
@@ -82,7 +85,10 @@ export default async function projectContextRoutes(appBase: FastifyInstance): Pr
 
   app.put(
     '/skills/:id/context',
-    { schema: { params: IdParams, body: ContextAttachmentsBody, response: { 200: SkillContext } } },
+    {
+      config: { rateLimit: CONTEXT_SAVE_RATE_LIMIT },
+      schema: { params: IdParams, body: ContextAttachmentsBody, response: { 200: SkillContext } },
+    },
     async (req) => {
       const { workspaceId } = await getContext(container, req);
       return service.saveSkillContext(workspaceId, req.params.id, req.body);

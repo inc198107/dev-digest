@@ -7,6 +7,7 @@
 
 ## What Works
 <!-- Approaches and solutions that worked here. -->
+- 2026-12-05 · per-route rate limits (`test/project-context-routes.test.ts`) · Assert a route's `config.rateLimit` on a bare `Fastify()` (zod `validatorCompiler`/`serializerCompiler`, `app.decorate('container', { projectContextService: {} } as never)`, an `onRoute` hook recording `route.config.rateLimit`, then `register(routes)` + `ready()`) — `inject()` can never show a 429 because `app.ts` registers `@fastify/rate-limit` only when `config.nodeEnv !== 'test'`; no DB is needed, the routes plugin reads only `container.projectContextService` at registration.
 
 ## What Doesn't Work
 <!-- Dead ends and anti-patterns. The most skipped section and the most valuable one. -->
@@ -71,6 +72,7 @@
 - 2026-11-27 · Conventions Extractor (spec `specs/conventions.md`, L02 homework) · New module `modules/conventions` + migrations `0012_hard_klaw` (`conventions.created_at`) and `0013_dark_white_tiger` (index `(repo_id, workspace_id)`: repo_id leads so the repos ON DELETE CASCADE can use it — 0012 had it the other way round). User decisions: Reject deletes the row; the scan runs synchronously in `POST /repos/:id/conventions/extract` (rate-limited, no JobRunner); the skill is saved through `POST /skills` (`SkillCreateSource` gained `extracted`, `SkillCreateBody` gained `evidence_files`); a re-scan keeps accepted conventions; "last scan" = max(`created_at`).
 - 2026-11-27 · Skills Lab finish (plan `L02-skills-lab-finish-plan.md`) · Added `skill_versions.note` (migration `0014_loose_legion`), `GET /skills/stats` + `/skills/:id/stats` (finished runs, 30 days, attribution by trace skill blocks), `GET /skills/community?q=` (GitHub code search, user's choice), and fixed the trace/status race. Conventions now make one model call over configs + top-12 samples (homework criteria). Built by three parallel agents with disjoint file sets; contracts were added first by hand.
 - 2026-12-05 · Project Context (spec `specs/SPEC-01-project-context.md`) · New module `modules/project-context` (6 routes, `DrizzleContextUnitOfWork`), migration `0016_white_landau` (`agent_context_docs`, `skill_context_docs`: PK owner+repo+path, `position`, cascade FKs, `(repo_id)` index), adapter `adapters/context-docs` (guarded clone reads), `CachingTokenizer` (hash LRU over tiktoken), `PROJECT_CONTEXT_FOLDERS` (default `specs,docs,insights`); `run-executor` collects attached docs once per run and records `specs_read`/`specs_skipped`. User decisions: attachments per (repo, path), no token cap (soft 4K badge in the UI only), unreadable docs are skipped and listed in the trace.
+- 2026-12-05 · Project Context pr-self-review fixes · `PUT /agents|skills/:id/context` got `CONTEXT_SAVE_RATE_LIMIT` = 60/min (not the GETs' 30/min: the UI sends one save per checkbox toggle), and `ContextAttachmentsBody.paths` is capped at 1000 paths × 1024 chars (twice the 500-document list cap AC-8, so missing attachments still fit); `ContextDocumentQuery.path` shares the 1024 cap.
 
 ## Open Questions
 <!-- What is still unclear. -->

@@ -2,19 +2,15 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
-import type { ContextDocument, ContextDocumentList } from "@devdigest/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ContextDocument, ContextDocumentList, ContextDocumentText } from "@devdigest/shared";
 import contextMessages from "../../../../../../../messages/en/context.json";
 import commonMessages from "../../../../../../../messages/en/common.json";
 
-const state = vi.hoisted(() => ({
+const repoState = vi.hoisted(() => ({
   repos: [{ id: "r1", name: "payments-api", full_name: "acme/payments-api" }] as unknown[],
   reposLoaded: true,
   notFound: false,
-  list: undefined as unknown,
-  listStatus: { isLoading: false, isError: false },
-  refetch: vi.fn(),
-  doc: { data: undefined as unknown, isLoading: false, isError: false },
-  docPath: undefined as string | null | undefined,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -22,26 +18,51 @@ vi.mock("@/components/app-shell", () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/lib/repo-context", () => ({
-  useActiveRepo: () => ({ activeRepo: state.repos[0] ?? null, repos: state.repos, reposLoaded: state.reposLoaded }),
-  useRepoNotFound: () => state.notFound,
-}));
-vi.mock("@/lib/hooks/project-context", () => ({
-  useContextDocuments: () => ({
-    data: state.list,
-    ...state.listStatus,
-    error: null,
-    refetch: state.refetch,
+  useActiveRepo: () => ({
+    activeRepo: repoState.repos[0] ?? null,
+    repos: repoState.repos,
+    reposLoaded: repoState.reposLoaded,
   }),
-  useContextDocument: (_repo: string, path: string | null) => {
-    state.docPath = path;
-    return state.doc;
-  },
-  useContextResync: () => ({ start: vi.fn(), isPending: false, isWaiting: false, timedOut: false }),
+  useRepoNotFound: () => repoState.notFound,
 }));
 
 import { ProjectContextView } from "./ProjectContextView";
 
 const NOW = new Date("2026-12-05T12:00:00Z");
+const LIST_URL = "GET /repos/r1/context";
+
+/**
+ * @param path Repo-relative document path.
+ * @returns The `METHOD path?query` key of the document text request.
+ */
+const docUrl = (path: string) => `GET /repos/r1/context/document?path=${encodeURIComponent(path)}`;
+
+/**
+ * @param status HTTP status.
+ * @param body Response body.
+ * @returns A JSON response.
+ */
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+let handlers: Record<string, () => Response | Promise<Response>>;
+let requested: string[];
+let clients: QueryClient[];
+
+/** Routes `fetch` to `handlers` by `METHOD path?query` and records every request. */
+function installFetch() {
+  requested = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const u = new URL(url);
+      const key = `${init?.method ?? "GET"} ${u.pathname}${u.search}`;
+      requested.push(key);
+      const handler = handlers[key];
+      return handler ? await handler() : json(404, { error: { code: "not_found", message: `no stub for ${key}` } });
+    }),
+  );
+}
 
 /**
  * @param patch Fields to override.
@@ -69,43 +90,68 @@ function list(documents: ContextDocument[], patch: Partial<ContextDocumentList> 
 }
 
 /**
+ * Renders the page with the real project-context hooks over the stubbed `fetch`.
  * @param repoId Route repo id.
  * @returns The rendered page.
  */
 function renderView(repoId = "r1") {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(qc);
   return render(
-    <NextIntlClientProvider
-      locale="en"
-      now={NOW}
-      messages={{ context: contextMessages, common: commonMessages }}
-    >
-      <ProjectContextView repoId={repoId} />
-    </NextIntlClientProvider>,
+    <QueryClientProvider client={qc}>
+      <NextIntlClientProvider
+        locale="en"
+        now={NOW}
+        messages={{ context: contextMessages, common: commonMessages }}
+      >
+        <ProjectContextView repoId={repoId} />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 }
 
+/** @returns Whether any document-text request was sent. */
+const documentRequested = () => requested.some((r) => r.includes("/context/document"));
+
 beforeEach(() => {
-  state.repos = [{ id: "r1", name: "payments-api", full_name: "acme/payments-api" }];
-  state.reposLoaded = true;
-  state.notFound = false;
-  state.listStatus = { isLoading: false, isError: false };
-  state.doc = { data: undefined, isLoading: false, isError: false };
-  state.list = list([
-    doc({ path: "docs/guide.md", type: "docs", tokens: 800, used_by_agents: 1 }),
-    doc({ path: "specs/a.md" }),
-    doc({ path: "specs/big.md", tokens: null, status: "too_large", used_by_agents: 3 }),
-    doc({ path: "specs/bin.md", tokens: null, status: "unreadable", used_by_agents: 0 }),
-  ]);
+  clients = [];
+  repoState.repos = [{ id: "r1", name: "payments-api", full_name: "acme/payments-api" }];
+  repoState.reposLoaded = true;
+  repoState.notFound = false;
+  handlers = {
+    [LIST_URL]: () =>
+      json(
+        200,
+        list([
+          doc({ path: "docs/guide.md", type: "docs", tokens: 800, used_by_agents: 1 }),
+          doc({ path: "specs/a.md" }),
+          doc({ path: "specs/big.md", tokens: null, status: "too_large", used_by_agents: 3 }),
+          doc({ path: "specs/bin.md", tokens: null, status: "unreadable", used_by_agents: 0 }),
+        ]),
+      ),
+  };
+  installFetch();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  for (const qc of clients) qc.clear();
+  vi.unstubAllGlobals();
+});
 
 describe("ProjectContextView", () => {
   it("lists documents with labels, filters by path, previews a document and shows the footer", async () => {
     const user = userEvent.setup();
-    state.doc = { data: { path: "specs/a.md", type: "specs", tokens: 1200, text: "# Hello\n\n<script>x</script>" }, isLoading: false, isError: false };
+    const text: ContextDocumentText = {
+      path: "specs/a.md",
+      type: "specs",
+      tokens: 1200,
+      text: "# Hello\n\n<script>x</script>",
+    };
+    handlers[docUrl("specs/a.md")] = () => json(200, text);
     renderView();
 
     expect(screen.getByRole("heading", { name: "Project Context" })).toBeInTheDocument();
+    await screen.findByRole("button", { name: /docs\/guide\.md/ });
     const items = screen.getAllByRole("button", { pressed: false });
     expect(items.map((b) => b.textContent)).toEqual([
       expect.stringContaining("docs/guide.md"),
@@ -131,78 +177,84 @@ describe("ProjectContextView", () => {
     const panel = screen.getByRole("region", { name: "specs/a.md" });
     expect(within(panel).getByText("1.2K tokens")).toBeInTheDocument();
     expect(within(panel).getByText("Used by 2 agents")).toBeInTheDocument();
-    expect(within(panel).getByRole("heading", { name: "Hello" })).toBeInTheDocument();
+    expect(await within(panel).findByRole("heading", { name: "Hello" })).toBeInTheDocument();
     expect(panel.querySelector("script")).toBeNull();
-    expect(state.docPath).toBe("specs/a.md");
   });
 
-  it("shows only a reason, type and usage for too large and unreadable documents", async () => {
+  it("shows only a reason, type and usage for too large and unreadable documents, without loading their text", async () => {
     const user = userEvent.setup();
     renderView();
 
-    await user.click(screen.getByRole("button", { name: /specs\/big\.md/ }));
+    await user.click(await screen.findByRole("button", { name: /specs\/big\.md/ }));
     let panel = screen.getByRole("region", { name: "specs/big.md" });
     expect(within(panel).getByText("Preview unavailable: too large")).toBeInTheDocument();
     expect(within(panel).getByText("Used by 3 agents")).toBeInTheDocument();
     expect(within(panel).queryByText(/tokens/)).not.toBeInTheDocument();
-    expect(state.docPath).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /specs\/bin\.md/ }));
     panel = screen.getByRole("region", { name: "specs/bin.md" });
     expect(within(panel).getByText("Preview unavailable: not UTF-8")).toBeInTheDocument();
     expect(within(panel).getByText("Used by 0 agents")).toBeInTheDocument();
+    expect(documentRequested()).toBe(false);
   });
 
-  it("shows the empty state, the truncated notice and hides the footer", () => {
-    state.list = list([], { folders: ["specs", "docs"] });
+  it("shows the empty state, the truncated notice and hides the footer", async () => {
+    handlers[LIST_URL] = () => json(200, list([], { folders: ["specs", "docs"] }));
     renderView();
-    expect(screen.getByText("No documents found in specs/, docs/")).toBeInTheDocument();
+    expect(await screen.findByText("No documents found in specs/, docs/")).toBeInTheDocument();
     expect(screen.getByText("Resync")).toBeInTheDocument();
     expect(screen.queryByText(/tokens total/)).not.toBeInTheDocument();
     cleanup();
 
-    state.list = list([doc({})], { truncated: true });
+    handlers[LIST_URL] = () => json(200, list([doc({})], { truncated: true }));
     renderView();
-    expect(screen.getByText("List truncated: showing 1 document.")).toBeInTheDocument();
+    expect(await screen.findByText("List truncated: showing 1 document.")).toBeInTheDocument();
   });
 
-  it("shows loading, error with Retry, and no clone", async () => {
+  it("shows loading, then an error whose Retry loads the list, and no clone", async () => {
     const user = userEvent.setup();
-    state.list = undefined;
-    state.listStatus = { isLoading: true, isError: false };
+    let release: () => void = () => {};
+    handlers[LIST_URL] = () =>
+      new Promise<Response>((resolve) => {
+        release = () => resolve(json(200, list([doc({})])));
+      });
     renderView();
-    expect(screen.getByRole("status", { name: "Loading documents…" })).toBeInTheDocument();
+    expect(await screen.findByRole("status", { name: "Loading documents…" })).toBeInTheDocument();
+    release();
+    expect(await screen.findByRole("button", { name: /specs\/a\.md/ })).toBeInTheDocument();
     cleanup();
 
-    state.listStatus = { isLoading: false, isError: true };
+    let failing = true;
+    handlers[LIST_URL] = () =>
+      failing ? json(500, { error: { code: "internal", message: "boom" } }) : json(200, list([doc({})]));
     renderView();
-    expect(screen.getByText("Couldn’t load documents")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn’t load documents")).toBeInTheDocument();
     expect(screen.queryByText(/tokens total/)).not.toBeInTheDocument();
+    failing = false;
     await user.click(screen.getByRole("button", { name: /retry/i }));
-    expect(state.refetch).toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: /specs\/a\.md/ })).toBeInTheDocument();
     cleanup();
 
-    state.listStatus = { isLoading: false, isError: false };
-    state.list = list([], { state: "no_clone" });
+    handlers[LIST_URL] = () => json(200, list([], { state: "no_clone" }));
     renderView();
-    expect(screen.getByText("Clone not available")).toBeInTheDocument();
+    expect(await screen.findByText("Clone not available")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
-  it("shows the no-repo states for the placeholder id, an unknown repo and an empty workspace", () => {
+  it("shows the no-repo states for the placeholder id, an unknown repo and an empty workspace", async () => {
     renderView("_");
     expect(screen.getByText(commonMessages.repoNotFound.title)).toBeInTheDocument();
     cleanup();
 
-    state.notFound = true;
+    repoState.notFound = true;
     renderView("gone");
     expect(screen.getByText(commonMessages.repoNotFound.title)).toBeInTheDocument();
+    expect(requested.filter((r) => r.includes("/context"))).toEqual([]);
     cleanup();
 
-    state.notFound = false;
-    state.repos = [];
-    state.list = undefined;
+    repoState.notFound = false;
+    repoState.repos = [];
     renderView();
-    expect(screen.getByText("No repository connected")).toBeInTheDocument();
+    expect(await screen.findByText("No repository connected")).toBeInTheDocument();
   });
 });

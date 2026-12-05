@@ -47,6 +47,10 @@ import {
   SeverityCounts,
   FindingsPeek,
 } from "@devdigest/ui";
+import { NextIntlClientProvider } from "next-intl";
+import { ContextDocRow, DocTypeBadge } from "@/components/project-context";
+import { ProjectContextShowcase } from "./ProjectContextShowcase";
+import contextMessages from "../../../messages/en/context.json";
 import { s } from "./styles";
 import { SEVERITIES, CATEGORIES, MODEL_OPTIONS, PEEK_FINDINGS } from "./constants";
 
@@ -66,6 +70,7 @@ export function Gallery() {
   const [text, setText] = React.useState("");
   const [sel, setSel] = React.useState("gpt-4.1");
   const [drawer, setDrawer] = React.useState(false);
+  const [trapDrawer, setTrapDrawer] = React.useState(false);
   const [modal, setModal] = React.useState(false);
 
   return (
@@ -215,6 +220,9 @@ export function Gallery() {
         <Button kind="ghost" onClick={() => setDrawer(true)}>
           Open Drawer
         </Button>
+        <Button kind="ghost" onClick={() => setTrapDrawer(true)}>
+          Open Drawer (trapFocus)
+        </Button>
         <Button kind="ghost" onClick={() => setModal(true)}>
           Open Modal
         </Button>
@@ -273,9 +281,39 @@ export function Gallery() {
         <AutoTriggerStatus on={false} />
       </Group>
 
+      <Group title="Project context">
+        <NextIntlClientProvider locale="en" messages={{ context: contextMessages }}>
+          <DocTypeBadge type="specs" />
+          <DocTypeBadge type="docs" />
+          <DocTypeBadge type="insights" />
+          <DocTypeBadge type="runbooks" />
+          <div style={s.contextRows}>
+            <ContextDocRow row={{ path: "specs/payments.md", type: "specs", tokens: 1200, status: "ok", attached: false }} />
+            <ContextDocRow row={{ path: "docs/guide.md", type: "docs", tokens: 800, status: "ok", attached: true }} />
+            <ContextDocRow row={{ path: "specs/huge.md", type: "specs", tokens: null, status: "too_large", attached: false }} />
+            <ContextDocRow row={{ path: "docs/binary.md", type: "docs", tokens: null, status: "unreadable", attached: false }} />
+            <ContextDocRow row={{ path: "specs/removed.md", type: null, tokens: null, status: "missing", attached: true }} />
+            <ContextDocRow
+              row={{ path: "insights/lessons.md", type: "insights", tokens: 450, status: "ok", attached: true }}
+              viaSkill="security-review"
+            />
+          </div>
+        </NextIntlClientProvider>
+      </Group>
+
+      <Group title="Project context (query-backed)">
+        <ProjectContextShowcase />
+      </Group>
+
       {drawer && (
         <Drawer title="Example Drawer" subtitle="720px wide" onClose={() => setDrawer(false)}>
           <p style={s.drawerBody}>Drawer body content.</p>
+        </Drawer>
+      )}
+      {trapDrawer && (
+        <Drawer title="Focus-trapping Drawer" subtitle="trapFocus" trapFocus onClose={() => setTrapDrawer(false)}>
+          <p style={s.drawerBody}>Tab cycles inside; Escape closes.</p>
+          <Button kind="secondary">Focusable</Button>
         </Drawer>
       )}
       {modal && (

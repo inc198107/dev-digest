@@ -35,6 +35,8 @@ components live as flat files at the root.
 | **Nav** | `nav.ts` | `NAV`, `SETTINGS_SECTIONS`, `SHORTCUTS`, `resolveHref()` — route/shortcut config |
 | **Standalone** | `LiveLogStream.tsx`, `ExportWizardSteps.tsx`, `AutoTriggerStatus.tsx` | cross-feature components without a natural layer |
 
+`Drawer` takes an opt-in `trapFocus` prop (default `false`): focus moves into the panel on open, Tab/Shift+Tab cycle inside the dialog, Escape calls `onClose`, and focus returns to the opener on unmount. Use it for new drawers only; legacy drawers (e.g. one hosting a `Modal`) keep the default.
+
 ## Tokens & theming
 
 Visual tokens are **CSS variables** defined in `styles.css` and switched by the

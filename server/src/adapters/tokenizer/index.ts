@@ -12,6 +12,7 @@
  * (token count of each skill block in the prompt and the import preview). Swappable in
  * tests via a mock counter (ContainerOverrides.tokenizer).
  */
+import { createHash } from 'node:crypto';
 import { getEncoding, type Tiktoken } from 'js-tiktoken';
 
 export interface Tokenizer {
@@ -53,6 +54,44 @@ export function encodeSlices(text: string): string[] {
     start = end;
   }
   return slices;
+}
+
+/**
+ * LRU cache over any Tokenizer, keyed by sha256 of the text. Document lists count many unchanged
+ * files on every request; hashing is far cheaper than encoding.
+ */
+export class CachingTokenizer implements Tokenizer {
+  private readonly cache = new Map<string, number>();
+
+  /**
+   * @param inner Tokenizer that does the real counting.
+   * @param maxEntries Cache capacity; the least recently used entry is evicted first.
+   */
+  constructor(
+    private readonly inner: Tokenizer,
+    private readonly maxEntries = 5000,
+  ) {}
+
+  /**
+   * @param text Any text.
+   * @returns The inner tokenizer's count, cached by content.
+   */
+  count(text: string): number {
+    const key = createHash('sha256').update(text).digest('hex');
+    const hit = this.cache.get(key);
+    if (hit !== undefined) {
+      this.cache.delete(key);
+      this.cache.set(key, hit);
+      return hit;
+    }
+    const n = this.inner.count(text);
+    this.cache.set(key, n);
+    if (this.cache.size > this.maxEntries) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) this.cache.delete(oldest);
+    }
+    return n;
+  }
 }
 
 export class TiktokenTokenizer implements Tokenizer {

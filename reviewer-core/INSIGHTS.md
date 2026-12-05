@@ -14,6 +14,7 @@
 ## Codebase Patterns
 <!-- Conventions and architectural decisions not stated in CLAUDE.md or README.md. -->
 - 2026-12-03 · `src/prompt.ts` `OUTPUT_LANGUAGE_RULE` · End every new LLM system message with the exported `OUTPUT_LANGUAGE_RULE` (after `INJECTION_GUARD` in `assemblePrompt`) — without it an OpenRouter model answered the Security Reviewer run on `inc198107/dev-digest` #4 in Chinese; spec `specs/output-language-rule.md`.
+- 2026-12-05 · `test/run.test.ts` map-reduce cases · Build a multi-file case with `MockGitClient({ diff })` plus `strategy: 'map-reduce'` and `mapThresholdLines: 1` — with the default threshold (400 changed lines) a small fixture stays single-pass and the test checks nothing about map calls.
 
 ## Tool & Library Notes
 <!-- Dependency quirks: versions, flags, platform issues. -->
@@ -24,6 +25,7 @@
 
 ## Session Notes
 <!-- Dated session summaries: what was done, what was learned. -->
+- 2026-12-05 · Project context section (spec `specs/SPEC-01-project-context.md`) · `specs` is now `ProjectContextDocument[]` (`{ path, text }`): the section gets the fixed `PROJECT_CONTEXT_RULE` sentence and one path-labelled untrusted block per document, and `assembly.specs` holds the whole section. `wrapUntrusted` now escapes its label (`&` first, then `"`, `<`, `>`), which also changes conventions/intent labels containing `&`. `INJECTION_GUARD`, grounding, the score and the section order were checked unchanged against HEAD.
 
 ## Open Questions
 <!-- What is still unclear. -->

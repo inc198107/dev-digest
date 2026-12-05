@@ -9,6 +9,7 @@ import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import type { SkillBlock } from '../skills/types.js';
+import type { RunProjectContext } from '../project-context/types.js';
 
 /** The intent as the review run consumes it (derived from the container port; no cross-module import). */
 type IntentForReview = NonNullable<Awaited<ReturnType<Container['intentForReview']>>>;
@@ -262,6 +263,10 @@ export class ReviewRunExecutor {
       /** Skills Lab: the agent's enabled linked skills, in link order, one prompt block each. */
       const skillBlocks = await this.loadSkills(workspaceId, agent.id, runLog);
 
+      /** Project context: collected once at run start, injected whether or not repo intel is on. */
+      const projectContext = await this.loadProjectContext(workspaceId, agent.id, pull.repoId, runLog);
+      const docs = projectContext.documents;
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -286,6 +291,8 @@ export class ReviewRunExecutor {
         ...(intent ? { intent } : {}),
         /** Skill blocks go under `## Skills / rules` (user message); omitted when none. */
         ...(skillBlocks.length > 0 ? { skills: skillBlocks.map((b) => b.text) } : {}),
+        /** Project context documents, in collection order; the section is omitted when none. */
+        ...(docs.length > 0 ? { specs: docs.map((d) => ({ path: d.path, text: d.text })) } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -367,7 +374,8 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: docs.map((d) => d.path),
+        specs_skipped: projectContext.skipped,
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -458,6 +466,43 @@ export class ReviewRunExecutor {
     }
     runLog.info(`callers digest: ${rows.length} caller signature(s) attached`);
     return out.join('\n');
+  }
+
+  /**
+   * Collect the run's project context documents through the container port. Never throws: a
+   * failure logs one line and the run reviews without documents. Logs paths and counts only,
+   * never document text.
+   * @param workspaceId Tenant scope.
+   * @param agentId The reviewing agent.
+   * @param repoId Repo of the PR.
+   * @param runLog This run's logger.
+   * @returns The documents to inject and the skipped paths (both empty on failure).
+   */
+  private async loadProjectContext(
+    workspaceId: string,
+    agentId: string,
+    repoId: string,
+    runLog: RunLogger,
+  ): Promise<RunProjectContext> {
+    let result: RunProjectContext;
+    try {
+      result = await runLog.step(
+        'Loading project context',
+        () => this.container.projectContextForRun.collect(workspaceId, agentId, repoId),
+        { kind: 'tool' },
+      );
+    } catch {
+      runLog.info('Project context unavailable — reviewing without it');
+      return { documents: [], skipped: [] };
+    }
+    for (const s of result.skipped) {
+      runLog.info(`Project context skipped: ${s.path} (${s.reason})`);
+    }
+    if (result.documents.length > 0) {
+      const tokens = result.documents.reduce((sum, d) => sum + d.tokens, 0);
+      runLog.info(`Project context: ${result.documents.length} document(s), +${tokens} tokens`);
+    }
+    return result;
   }
 
   /**

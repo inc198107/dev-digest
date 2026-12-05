@@ -1,0 +1,33 @@
+import type { SpecSkipped } from '@devdigest/shared';
+
+/**
+ * Public facade of the project-context module for other modules (the reviews run executor reads
+ * the documents of a run through `container.projectContextForRun`). Import this file, never the
+ * module's internals.
+ */
+
+/** One document injected into a run. */
+export interface RunContextDocument {
+  path: string;
+  text: string;
+  tokens: number;
+}
+
+/** What a run collects at its start: readable documents and the ones it skipped. */
+export interface RunProjectContext {
+  /** Documents in injection order (agent attachments, then skills in link order). */
+  documents: RunContextDocument[];
+  skipped: SpecSkipped[];
+}
+
+export interface ProjectContextForRun {
+  /**
+   * Collect the documents of a run. Reads the clone as it is now; a document that cannot be read
+   * is skipped with a reason, never an error.
+   * @param workspaceId Tenant scope.
+   * @param agentId Agent that runs.
+   * @param repoId Repo of the PR.
+   * @returns The documents and the skipped paths; both empty when nothing is attached.
+   */
+  collect(workspaceId: string, agentId: string, repoId: string): Promise<RunProjectContext>;
+}

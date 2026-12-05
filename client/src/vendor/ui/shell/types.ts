@@ -34,6 +34,8 @@ export interface ShellContext {
   onRemoveRepo?: (id: string) => void;
   onRefresh?: () => void;
   prCount?: number;
+  /** Localized sidebar label for a nav key; undefined falls back to the literal in nav.ts. */
+  navLabel?: (key: string) => string | undefined;
 }
 
 export interface Crumb {

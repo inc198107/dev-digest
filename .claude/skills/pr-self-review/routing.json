@@ -1,7 +1,7 @@
 {
   "$comment": "Which skill reviews which changed file, and which checks a change triggers. Globs are repo-relative POSIX paths (** * ? {a,b}). Every skill in .claude/skills must appear in lanes or ignore; plan.mjs reports the ones that do not.",
   "defaultChunk": 25,
-  "ignore": ["mermaid-diagram", "engineering-insights", "pr-self-review"],
+  "ignore": ["mermaid-diagram", "engineering-insights", "pr-self-review", "run-plan", "workflow-retro"],
   "excludeFiles": [
     "**/node_modules/**",
     "**/pnpm-lock.yaml",

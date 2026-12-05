@@ -69,6 +69,7 @@ flowchart TB
     intent["intent<br/>GET /pulls/:id/intent · POST /pulls/:id/intent/recompute (5/min)"]
     polling["polling<br/>/repos/:id/poll"]
     blast["blast<br/>GET /pulls/:id/blast (60/min)"]
+    projectContext["project-context<br/>GET /repos/:id/context (30/min) · GET /repos/:id/context/document?path= (30/min)<br/>GET|PUT /agents/:id/context · GET|PUT /skills/:id/context (PUT 60/min)"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id · /runs/:id/(events|trace)"]
@@ -141,6 +142,7 @@ reasons, import walk): `src/modules/repo-intel/README.md`. Spec: `../specs/blast
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
 | `INTENT_EXTERNAL_FETCH` | `true` | intent layer: fetch external https links of a PR description; `false` blocks them |
 | `DEVDIGEST_PROMPT_LOG` | `off` | `verbose` adds per-file / per-reference metadata to the prompt-composition log; ignored when `NODE_ENV=production` |
+| `PROJECT_CONTEXT_FOLDERS` | `specs,docs,insights` | comma-separated top-level repo folders scanned for project-context markdown; an empty value or a name containing `/`, `\` or `..` falls back to the default and logs a warning at startup |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 

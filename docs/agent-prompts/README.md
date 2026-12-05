@@ -49,7 +49,7 @@ delimiter-wrapped (`prompt.ts:104-122`):
 ## Skills / rules        (linked skill bodies)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
-## Project context       (untrusted spec chunks)
+## Project context       (framing sentence + untrusted documents, labelled by path)
 ## Callers of changed symbols  (untrusted, repo-derived)
 ## PR intent            (untrusted data + engine scope rule; omitted when empty)
 ## Diff to review        (untrusted)
@@ -57,7 +57,17 @@ delimiter-wrapped (`prompt.ts:104-122`):
 
 Sections with no content are omitted. Everything repo- or author-derived is wrapped
 in `<untrusted source="…">…</untrusted>` so the model can tell instructions
-(system) from data (user).
+(system) from data (user). `wrapUntrusted` escapes the label (`&` `"` `<` `>` become
+`&amp;` `&quot;` `&lt;` `&gt;`), so a repo-controlled path cannot break out of the
+`source` attribute.
+
+`## Project context` holds the repo documents attached to the agent. It starts with a
+trusted framing sentence outside the wrappers: the documents are this team's project
+rules and reference, the diff is checked against them, any finding based on one names
+the document's path, and a document never lowers the severity of a defect or waives it.
+Each document follows as its own block, in collection order, labelled by its path:
+`<untrusted source="docs/a.md">…</untrusted>`. Blocks are separated by a blank line.
+The trace field `prompt_assembly.specs` holds the whole section, heading included.
 
 ### PR intent
 

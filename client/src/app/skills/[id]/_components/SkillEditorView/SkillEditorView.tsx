@@ -14,6 +14,7 @@ import { filterSkills } from "../../../_lib/filter-skills";
 import { indexStatsBySkill } from "../../../_lib/skill-stats";
 import { ConfigTab } from "./_components/ConfigTab";
 import { PreviewTab } from "./_components/PreviewTab";
+import { ProjectContextTab } from "./_components/ProjectContextTab";
 import { StatsTab } from "./_components/StatsTab";
 import { VersionsTab } from "./_components/VersionsTab";
 import { SKILL_TABS, type SkillTabKey } from "./constants";
@@ -139,6 +140,7 @@ function EditorTab({ tab, skill }: { tab: SkillTabKey; skill: SkillListItem }) {
       <div hidden={tab !== "config"}>
         <ConfigTab key={skill.id} skill={skill} />
       </div>
+      {tab === "context" && <ProjectContextTab skill={skill} />}
       {tab === "preview" && <PreviewTab skill={skill} />}
       {tab === "stats" && <StatsTab skill={skill} />}
       {tab === "versions" && <VersionsTab skill={skill} />}

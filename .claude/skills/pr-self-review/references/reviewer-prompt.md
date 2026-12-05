@@ -5,6 +5,7 @@ Fill the `{{…}}` placeholders from the lane in `plan.json` and send the text a
 
 - `{{LANE_ID}}`, `{{SKILL}}`, `{{SKILL_FILE}}`: from the lane.
 - `{{BASE_SHA}}`: `plan.base.sha`.
+- `{{FILE_COUNT}}`: the number of files of the lane (`lane.files.length`).
 - `{{FILES}}`: one line per file: `- <path> (<status>)`, adding `, renamed from <oldPath>` for
   renames. Status letters: `M` modified, `A` added, `U` untracked (new), `D` deleted, `R` renamed.
   For a lane with more than ~40 files (usually `project-rules`), do not paste the list: give the
@@ -16,6 +17,10 @@ Fill the `{{…}}` placeholders from the lane in `plan.json` and send the text a
 - `{{LOAD_INSTRUCTIONS}}`: for a skill lane:
   `Invoke the Skill tool with skill "{{SKILL}}" (if that fails, Read {{SKILL_FILE}}) and open the reference files it points to that are relevant to these files.`
   For the built-in `project-rules` lane: `Read {{SKILL_FILE}} and follow it.`
+- Save the reviewer's reply with the Write tool and run `scripts/check-lane.mjs` on it
+  (SKILL.md §3): it rejects a reply whose `filesReviewed` is below `{{FILE_COUNT}}` or whose
+  `coverage` misses a file of the lane. Reviewers that answered `[]` without opening their
+  files are the reason (retro 2026-12-05: 6 of 18 lanes, found only by re-running them).
 
 ---
 
@@ -30,11 +35,13 @@ critical.
    reviewer-core/, e2e/, server/src/modules/repo-intel/). Module docs override skill defaults:
    do not report something the module's docs explicitly allow.
 2. Read .claude/skills/pr-self-review/references/severity.md: it defines the severities.
-3. Review these changed files (compared with base {{BASE_SHA}}):
+3. Review these changed files (compared with base {{BASE_SHA}}), {{FILE_COUNT}} in total:
 {{FILES}}
-   - Modified/renamed (M, R): run `git diff {{BASE_SHA}} -- <path>` and read the surrounding
-     code in the file as needed.
-   - New (A, U): read the whole file.
+   Open EVERY file of the list before you answer. A reply that does not cover every file is
+   rejected and the lane is run again.
+   - Modified/renamed (M, R): `git diff {{BASE_SHA}} -- "<p1>" "<p2>" …`, about 8 paths per
+     call (quote paths that contain brackets), and read the surrounding code as needed.
+   - New (A, U): read the whole file, a few files per call.
    - Deleted (D): `git show {{BASE_SHA}}:<path>` shows what was removed; check what still
      depends on it.
    You may read any other file for context (callers, tests, contracts).
@@ -43,8 +50,15 @@ critical.
 5. You are read-only: do not edit, create or delete files, do not run git commands that change
    state, do not install anything.
 
-Return ONLY a JSON array (no prose before or after it), `[]` when you found nothing:
-[
+Return ONLY this JSON object (no prose before or after it); `findings` is `[]` when you found
+nothing:
+{
+  "filesReviewed": <number of files from the list above that you actually opened>,
+  "coverage": [
+    { "path": "<file from the list above>", "note": "<at most 12 words: what the file does / what you checked>" }
+    … one entry per file of the list
+  ],
+  "findings": [
   {
     "skill": "{{SKILL}}",
     "severity": "critical" | "major" | "minor" | "nit",
@@ -56,7 +70,8 @@ Return ONLY a JSON array (no prose before or after it), `[]` when you found noth
     "scenario": "<concrete inputs or state → wrong result, crash, leak or broken build; REQUIRED for critical>",
     "fix": "<the smallest change that resolves it>"
   }
-]
+  ]
+}
 
 Severity discipline: "critical" only with concrete evidence and a realistic scenario per
 severity.md. When unsure, use "major" and say what you could not confirm in the scenario.

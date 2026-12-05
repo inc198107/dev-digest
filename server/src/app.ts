@@ -31,6 +31,26 @@ export interface BuildAppOptions {
   overrides?: ContainerOverrides;
 }
 
+/** Minimal logger surface used for startup warnings (satisfied by the pino instance and by test fakes). */
+export interface WarnLogger {
+  warn(obj: object, msg: string): void;
+}
+
+/**
+ * Emit configuration warnings once at startup (AC-84): an invalid PROJECT_CONTEXT_FOLDERS
+ * falls back to the defaults and is reported here.
+ * @param log Logger with a `warn(obj, msg)` method.
+ * @param config Parsed application config.
+ */
+export function logStartupWarnings(
+  log: WarnLogger,
+  config: Pick<AppConfig, 'contextFolders' | 'contextFoldersWarning'>,
+): void {
+  if (config.contextFoldersWarning) {
+    log.warn({ folders: config.contextFolders }, config.contextFoldersWarning);
+  }
+}
+
 /**
  * buildApp() — exported so tests can use `app.inject()` without a real port.
  * Wires the zod type provider (request validation + response serialization),
@@ -58,6 +78,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
                 : undefined,
           },
   });
+
+  logStartupWarnings(app.log, config);
 
   // Use zod schemas directly for request validation + response serialization.
   // Routes opt in per-module via `app.withTypeProvider<ZodTypeProvider>()`.

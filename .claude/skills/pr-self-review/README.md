@@ -24,7 +24,8 @@ BLOCK verdict; while a critical finding is open, hooks block opening, merging an
 /pr-self-review
   plan.mjs        diff vs merge-base(HEAD, origin/main) + untracked → routing.json → lanes, checks, blob fingerprint
   run-checks.mjs  onion check-boundaries · typecheck · unit tests of touched packages (background)
-  subagents       one general-purpose agent per lane, each loads its skill, returns JSON findings
+  subagents       one general-purpose agent per lane, each loads its skill, returns {filesReviewed, coverage, findings}
+  check-lane.mjs  rejects a lane reply that does not cover every file of the lane (re-run once)
   main agent      dedupe, verify every critical finding against the code
   record.mjs      findings + failed checks → verdict (<git-dir>/pr-self-review/verdicts/<branch>.json) + report.md
 
@@ -49,6 +50,7 @@ PR is checked. Critical findings in files that are not part of the commit do not
 | [references/project-rules.md](references/project-rules.md) | The built-in lane that checks the `CLAUDE.md` rules |
 | [scripts/plan.mjs](scripts/plan.mjs) | Change set, fingerprint, lanes, checks; `--base`, `--incremental` |
 | [scripts/run-checks.mjs](scripts/run-checks.mjs) | Runs the selected checks into `checks.json` |
+| [scripts/check-lane.mjs](scripts/check-lane.mjs) | Checks one lane reply against the lane's files, stores its findings in `lanes/` |
 | [scripts/record.mjs](scripts/record.mjs) | Validates findings and waivers, refuses if the tree changed, writes verdict and `report.md` |
 | [scripts/gate.mjs](scripts/gate.mjs) | Both hook entry points |
 | [scripts/install-hooks.mjs](scripts/install-hooks.mjs) | Sets `core.hooksPath` to `.githooks` |

@@ -14,6 +14,7 @@ export const s = {
   w360: { width: 360 } satisfies CSSProperties,
   w420: { width: 420 } satisfies CSSProperties,
   w460: { width: 460 } satisfies CSSProperties,
+  contextRows: { width: 560, display: "flex", flexDirection: "column", gap: 6 } satisfies CSSProperties,
   cardTitle: { fontWeight: 600 } satisfies CSSProperties,
   cardBody: { color: "var(--text-secondary)", fontSize: 14, marginTop: 5 } satisfies CSSProperties,
   skeletonStack: { width: 200, display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,

@@ -21,6 +21,8 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
   const stats = trace.stats;
   /** Per-skill blocks (Skills Lab); traces written before skills existed have none. */
   const skillBlocks = trace.prompt_assembly.skill_blocks ?? [];
+  /** Project-context documents skipped for this run; absent on older traces. */
+  const specsSkipped = trace.specs_skipped ?? [];
   return (
     <>
       <TraceSection icon="Settings" title={t("trace.configuration")}>
@@ -64,6 +66,17 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
               )}
             </div>
           </Row>
+          {specsSkipped.length > 0 && (
+            <Row label={t("trace.config.specsSkipped")}>
+              <div style={s.specsWrap}>
+                {specsSkipped.map((sp) => (
+                  <span key={sp.path} style={s.spec}>
+                    <span className="mono">{sp.path}</span> — {t(`trace.config.skipReason.${sp.reason}`)}
+                  </span>
+                ))}
+              </div>
+            </Row>
+          )}
         </div>
       </TraceSection>
 

@@ -23,7 +23,7 @@ review); milestones M1–M8 add features back (see `README.md#roadmap`).
 | `reviewer-core/` | review engine, imported by server as TS source | npm |
 | `mcp/` | stdio MCP server `devdigest` for Claude Code (thin client over the API) | npm |
 | `e2e/` | deterministic browser flows | npm |
-| `docs/` | cross-module docs (`docs/agent-prompts/`) | — |
+| `docs/` | cross-module docs (`docs/agent-prompts/`, design reference `docs/design/`) | — |
 | `specs/` | cross-module feature specs (`specs/_TEMPLATE.md`) | — |
 
 Every module has: `CLAUDE.md` (rules) · `README.md` (reference) · `docs/` (deep dives) ·
@@ -87,7 +87,8 @@ node .claude/skills/pr-self-review/scripts/install-hooks.mjs    # once per clone
 - You use repo-intel data → `server/src/modules/repo-intel/README.md`
 - You write tests or touch CI → `TESTING.md`
 - You start a feature → its spec in `specs/` (cross-module) or `<module>/specs/`;
-  if none exists, write one from `specs/_TEMPLATE.md` first
+  if none exists, run the `spec-creator` agent first (two phases, see `.claude/agents/README.md`);
+  it follows `specs/_TEMPLATE.md` and reads the design in `docs/design/README.md`
 
 ## After you finish
 - Run the `engineering-insights` skill (`/engineering-insights`) to record lessons in the

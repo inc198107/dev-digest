@@ -9,6 +9,7 @@ map; the behaviour lives in each agent file.
 
 | Agent | Role | Model | Tools / permissions | Input | Output |
 |---|---|---|---|---|---|
+| [spec-creator](spec-creator.md) | Turns a feature request and the design (`docs/design/`) into ONE feature spec with EARS acceptance criteria, in two phases | opus | `Read, Glob, Grep, Write, Edit, WebFetch` (caller-supplied design links only), read-only MCP `get_conventions`; writes only `*.md` in `specs/` and `<module>/specs/` and edits only `Status: draft` specs, by instruction (no hook, the user's choice) | phase 1: feature request (+ design artboard ids); phase 2: the user's answers | phase 1: questions by six categories, design gaps, UX proposals; phase 2: `<specs folder>/<Spec ID>-<slug>.md` (draft) |
 | [researcher](researcher.md) | Answers one question with cited evidence | sonnet | `Read, Glob, Grep, WebSearch, WebFetch`; read-only enforced by the allowlist (no Bash) | a concrete question | cited report with a "not found" list |
 | [implementation-planner](implementation-planner.md) | Reviews existing requirements (questions, recommendations, single- vs multi-agent mode), then writes the implementation plan; never writes or plans specs | opus | `Read, Glob, Grep, Bash, Agent, Write`; `PreToolUse` hooks: Write only to `docs/plans/*.md` and delegation only to `researcher`/`Explore` (`hooks/planner-guard.mjs`), read-only Bash (`hooks/read-only-bash.mjs`); preloads `onion-architecture`, `frontend-ui-architecture` | spec path or explicit requirement list, research report, the user's answers | pass 1: requirements review; pass 2: `docs/plans/<feature>.md` |
 | [implementer](implementer.md) | Implements ONE task inside its owned paths | sonnet | `Read, Glob, Grep, Edit, Write, Bash, Skill`; write access; preloads the two architecture skills | one task of the plan | code + report (files, checks, acceptance) |
@@ -19,7 +20,11 @@ map; the behaviour lives in each agent file.
 
 ```mermaid
 flowchart TD
-    S["spec in specs/ or requirement list<br/>(written outside the planner)"] --> P1["implementation-planner<br/>pass 1: requirements review"]
+    SC1["spec-creator phase 1<br/>questions, design gaps, UX proposals"] --> SQ["user: answers"]
+    SQ --> SC2["spec-creator phase 2<br/>draft spec"]
+    SC2 --> SA2["user sets Status: approved"]
+    SA2 --> S["spec in specs/ or requirement list<br/>(written outside the planner)"]
+    S --> P1["implementation-planner<br/>pass 1: requirements review"]
     R["researcher (optional)"] --> P1
     P1 --> Q["user: answers, accepted recommendations,<br/>single-agent or multi-agent"]
     Q --> P2["implementation-planner<br/>pass 2: plan"]
@@ -41,6 +46,11 @@ flowchart TD
 ## How to run
 
 - Invoke by name through the Agent tool (`subagent_type: "implementation-planner"` etc.); the `description` field is what lets the main session route to the right one.
+- spec-creator runs in two phases, because a subagent cannot ask the user mid-run:
+  1. `Agent(spec-creator)` with the feature request (and design artboard ids if known) → phase 1 report; nothing is written.
+  2. The main session asks the user the report's Questions and UX proposals unchanged (at most 4 per dialog, recommended option first) and never answers them itself.
+  3. `SendMessage` to the same agent with `Phase: WRITE` and the answers → one draft spec. If the agent is gone, start a new one with `Phase: WRITE`, the phase 1 report and the answers.
+  4. The user reviews; changes go back as `Phase: REVISE`; only the user sets `Status: approved`. The approved spec is the input of implementation-planner.
 - implementation-planner runs in two passes. Pass 1 returns a requirements review with questions, recommendations and the single-agent vs multi-agent question; the main session relays them to the user unchanged, never answers them itself, and resumes the same agent with the answers via SendMessage. Pass 2 writes the plan. Without a spec or a concrete requirement list it stops with `NEEDS-SPEC`; specs are written outside it.
 - Implementers get exactly one task from the plan (owned paths, skills, acceptance); never two tasks in one run, and never overlapping owned paths in parallel.
 - Reviewers get the list of changed files (and the plan path for plan-verifier), not the implementer's summary.
@@ -53,7 +63,7 @@ Sources: S1 "Subagents" https://code.claude.com/docs/en/sub-agents; S2 "Best pra
 
 | Practice | Source | Applied in |
 |---|---|---|
-| Omitted `tools` inherits everything (and a typo in the field is silently ignored), so always set an explicit allowlist | S1 | `tools:` frontmatter of all five agents |
+| Omitted `tools` inherits everything (and a typo in the field is silently ignored), so always set an explicit allowlist | S1 | `tools:` frontmatter of every agent |
 | Read-only reviewer = `Read, Grep, Glob` only; the limit is enforced by Claude Code, not requested in a prompt | S1, S2 | `architecture-reviewer` `tools:` |
 | Description is the router; start with "Use proactively when..." and keep it brief | S1 | `description:` of implementation-planner and implementer (and the others) |
 | `skills:` injects full skill content at startup and is guaranteed; the Skill tool is the model's choice. Only compact architecture skills are preloaded to bound startup tokens; stack skills are loaded on demand | S1, S3 | `skills:` of implementation-planner, implementer, architecture-reviewer; "MANDATORY skill gate" in implementer |
@@ -69,6 +79,7 @@ Sources: S1 "Subagents" https://code.claude.com/docs/en/sub-agents; S2 "Best pra
 
 - Claude Code has no path-scoped Write, so implementation-planner's "write only `docs/plans/*.md`" (and with it "never touch specs") is enforced by its `PreToolUse` hook `hooks/planner-guard.mjs`, which also limits delegation to `researcher`/`Explore`; its Bash goes through `hooks/read-only-bash.mjs`. Hooks in agent frontmatter apply only when it runs as a subagent.
 - researcher and architecture-reviewer are read-only by tool allowlist; plan-verifier is read-only through its `PreToolUse` hook (`hooks/read-only-bash.mjs`, command allowlist). The hooks are conservative string and path checks, not a sandbox.
-- A subagent cannot ask the user anything itself: implementation-planner's questions reach the user only if the main session relays them.
+- A subagent cannot ask the user anything itself: implementation-planner's and spec-creator's questions reach the user only if the main session relays them.
+- spec-creator's write limits (only `*.md` in the five spec folders, edit only `Status: draft`) are prompt-level by the user's choice; no hook enforces them.
 - Implementers' owned-path boundaries are also prompt-level; overlap is prevented by how the plan is cut.
 - The model values are defaults in frontmatter; actual runs may use a different model chosen by the user.

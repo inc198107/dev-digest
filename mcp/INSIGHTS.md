@@ -18,6 +18,9 @@
 <!-- Conventions and architectural decisions not stated in CLAUDE.md or README.md. -->
 - 2026-12-02 · `src/infrastructure/api-views.ts` · Type each zod 4 response schema as `z.ZodType<PortView>` and add `Assert<Fits<SharedType, PortView>>` checks when a contract or view changes — drift between the zod 3 shared contract, the port view and the adapter then fails `npm run typecheck` without importing shared at runtime.
 - 2026-12-03 · `domain/blast-payload.ts` (`MAX_DATA_CHARS`) · Assemble the payload with every conditional flag set (`truncated_by_budget`, `has_more`) before measuring it against the budget — measuring without the flag let the final payload exceed the cap by the flag's length (`budgets.test.ts` failed once).
+- 2026-12-05 · adding a field to a tool payload (`get_pr_brief` `history`) · Add it in three places — the `*View` type in `application/ports.ts`, the zod schema in `infrastructure/api-views.ts` and the builder in `domain/*-payload.ts` — the zod schema silently strips unknown keys, so a field missing there vanishes from the payload with no error.
+- 2026-12-05 · read-only tools (`tools/get-pr-brief.ts`) · Resolve the PR with `lookupPull` and `sync: false` — a read-only tool must not trigger a GitHub sync; an unsynced PR then returns `pr_not_found`.
+- 2026-12-05 · budget tests with a tiny `maxChars` (`test/contract/budgets.test.ts`) · Keep the forced budget above the payload's field skeleton (~535 chars for `get_pr_brief`) — below it the truncation path cannot be reached and the test fails for the wrong reason.
 
 ## Tool & Library Notes
 <!-- Dependency quirks: versions, flags, platform issues. -->

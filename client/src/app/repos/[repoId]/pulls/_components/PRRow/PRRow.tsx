@@ -2,6 +2,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, CircularScore, CostBadge, FindingsPeek } from "@devdigest/ui";
@@ -46,7 +47,15 @@ export function PRRow({
       <div style={s.rowTitleCell}>
         <Icon.GitPullRequest size={15} style={s.rowIcon(st.c)} />
         <div style={s.rowTitleWrap}>
-          <div style={s.rowTitle(h)}>{pr.title}</div>
+          <div style={s.rowTitle(h)}>
+            <Link
+              href={`/repos/${repoId}/pulls/${pr.number}`}
+              onClick={(e) => e.stopPropagation()}
+              style={s.rowLink}
+            >
+              {pr.title}
+            </Link>
+          </div>
           <span className="mono" style={s.rowNumber}>
             #{pr.number}
           </span>

@@ -207,12 +207,43 @@ export class ProjectContextService {
    *   the repo is unknown.
    */
   async collectForRun(workspaceId: string, agentId: string, repoId: string): Promise<RunProjectContext> {
-    const { directory, store, reader, tokens, folders } = this.deps;
+    const { directory, store } = this.deps;
     const repo = await directory.findRepo(workspaceId, repoId);
     if (!repo) return { documents: [], skipped: [] };
     const own = await store.listAgent(agentId, repoId);
     const skills = await this.skillPaths(workspaceId, agentId, repoId);
-    const paths = collectInjection(own, skills);
+    return this.readAll(repo, collectInjection(own, skills));
+  }
+
+  /**
+   * Collect the spec documents of a repo for every enabled agent: each agent's injection list
+   * (own attachments, then its enabled skills), merged, each path once, ascending by path.
+   * @param workspaceId Tenant scope.
+   * @param repoId Repo id.
+   * @returns Readable documents and skipped paths with reasons; both empty when the repo is not in
+   *   the workspace.
+   */
+  async collectForRepo(workspaceId: string, repoId: string): Promise<RunProjectContext> {
+    const { directory, store } = this.deps;
+    const repo = await directory.findRepo(workspaceId, repoId);
+    if (!repo) return { documents: [], skipped: [] };
+    const merged = new Set<string>();
+    for (const agentId of await directory.enabledAgentIds(workspaceId)) {
+      const own = await store.listAgent(agentId, repoId);
+      const skills = await this.skillPaths(workspaceId, agentId, repoId);
+      for (const path of collectInjection(own, skills)) merged.add(path);
+    }
+    return this.readAll(repo, [...merged].sort(comparePaths));
+  }
+
+  /**
+   * Read paths from the clone as it is now; a path that cannot be read is skipped with a reason.
+   * @param repo The repo.
+   * @param paths Paths in the order to return.
+   * @returns Readable documents and skipped paths, both in input order.
+   */
+  private async readAll(repo: RepoWithClone, paths: string[]): Promise<RunProjectContext> {
+    const { reader, tokens, folders } = this.deps;
     const root = repo.clonePath !== null && (await reader.cloneExists(repo.clonePath)) ? repo.clonePath : null;
     const documents: RunProjectContext['documents'] = [];
     const skipped: SpecSkipped[] = [];

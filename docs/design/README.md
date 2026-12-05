@@ -51,8 +51,8 @@ Statuses are a snapshot of 2026-12-05 (`main` at 9391392): re-check the client b
 
 | Section | Artboard id | Label | Renders | Source file(s) | Client implementation | Status |
 |---|---|---|---|---|---|---|
-| core | pr-overview | PR Detail Overview (Brief) | ScreenPRDetail tab=overview | screen_pr_detail.jsx, blast.jsx | PR route, `_components/OverviewTab/`, `IntentCard/`, `BlastRadiusCard/` | partial (no Brief card; Compose button) |
-| core | pr-brief-empty | Brief empty state | ScreenPRDetail briefState=empty | screen_pr_detail.jsx (BriefEmpty, BriefSkeleton) | none (no Brief in client) | not implemented |
+| core | pr-overview | PR Detail Overview (Brief) | ScreenPRDetail tab=overview | screen_pr_detail.jsx, blast.jsx | PR route, `_components/OverviewTab/`, `IntentCard/`, `BlastRadiusCard/` | implemented (SPEC-02: `specs/SPEC-02-pr-why-risk-brief.md`; Compose button not implemented) |
+| core | pr-brief-empty | Brief empty state | ScreenPRDetail briefState=empty | screen_pr_detail.jsx (BriefEmpty, BriefSkeleton) | `components/brief/BriefSection/`, `OverviewTab/` | implemented (SPEC-02: `specs/SPEC-02-pr-why-risk-brief.md`) |
 | core | pr-runs | Agent runs (timeline + review runs) | ScreenPRDetail tab=runs | prdetail_runs.jsx | PR route, `FindingsTab/`, `ReviewRunAccordion/`, `RunHistory/` | partial (timeline layout unverified) |
 | core | pr-files | Files changed (diff) | ScreenPRDetail tab=files | diff.jsx | PR route, `DiffTab/`, `client/src/components/diff-viewer/` | implemented |
 | core | pr-compose | Compose Review drawer | ScreenPRDetail composeOpen | screen_pr_detail.jsx (ComposeReviewDrawer) | none | not implemented |

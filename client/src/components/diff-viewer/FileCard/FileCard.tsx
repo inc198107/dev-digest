@@ -6,7 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { PrFile } from "@/lib/types";
-import { AUTO_EXPAND_MAX_LINES } from "../constants";
+import { AUTO_EXPAND_MAX_LINES, TARGET_HIGHLIGHT_MS, TARGET_SCROLL_DELAY_MS } from "../constants";
 import { parsePatch, type Line } from "../helpers";
 import {
   buildThreads,
@@ -56,8 +56,11 @@ export function FileCard({
   annotationsVisible = true,
   unmatchedLabel,
   defaultOpen,
+  target,
 }: {
   file: PrFile;
+  /** Deep-link target inside this file: forces the card open, scrolls to the line and highlights it. */
+  target?: { file: string; line: number | null };
   commenting?: DiffCommentApi;
   /** Annotations already resolved for this file. */
   annotations?: DiffAnnotation[];
@@ -72,6 +75,44 @@ export function FileCard({
     defaultOpen ?? (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const [highlightLine, setHighlightLine] = React.useState<number | null>(null);
+  const hasTarget = !!target;
+  const targetLine = target?.line ?? null;
+
+  /** Opens the card (open state is only seeded at mount), then scrolls once its lines are rendered. */
+  React.useEffect(() => {
+    if (!hasTarget) return;
+    setOpen(true);
+    let clearTimer: ReturnType<typeof setTimeout> | undefined;
+    const scrollTimer = setTimeout(() => {
+      const row =
+        targetLine != null
+          ? cardRef.current?.querySelector(`[data-diff-line="RIGHT:${targetLine}"]`)
+          : null;
+      if (row) {
+        row.scrollIntoView({ block: "center" });
+        setHighlightLine(targetLine);
+        clearTimer = setTimeout(() => setHighlightLine(null), TARGET_HIGHLIGHT_MS);
+      } else {
+        cardRef.current?.scrollIntoView({ block: "center" });
+      }
+    }, TARGET_SCROLL_DELAY_MS);
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+      setHighlightLine(null);
+    };
+  }, [hasTarget, targetLine]);
+
+  /** Toggles the card from the header on Enter / Space (a nested control keeps its own keys). */
+  const onHeaderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setOpen((o) => !o);
+    }
+  };
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -107,8 +148,15 @@ export function FileCard({
     : 0;
 
   return (
-    <div style={s.fileCard}>
-      <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
+    <div ref={cardRef} style={hasTarget ? { ...s.fileCard, ...s.fileCardTarget } : s.fileCard}>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={onHeaderKeyDown}
+        style={s.fileHeader}
+      >
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />
         <span className="mono" style={s.filePath}>
@@ -141,6 +189,7 @@ export function FileCard({
                 threads={threadsForLine(ln, matched)}
                 commenting={commenting}
                 annotations={annotationsVisible ? annotationsForLine(ln, byKey) : NO_ANNOTATIONS}
+                highlighted={highlightLine != null && ln.kind !== "del" && ln.newNo === highlightLine}
               />
             ))
           )}

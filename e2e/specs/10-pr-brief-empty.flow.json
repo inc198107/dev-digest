@@ -1,0 +1,17 @@
+{
+  "name": "PR detail shows the empty PR Brief state with a Generate brief button",
+  "description": "From the PR list open PR #482 through the semantic title link, then confirm the Overview tab's PR Brief section renders its empty state (no stored brief): 'No brief yet', the hint text and the 'Generate brief' button. The section is found by role region + accessible name and the button by role button; both are only hovered, never clicked, so no brief generation (LLM call) starts and no LLM key is needed. Read-only seeded data. Assumes a freshly-seeded DB where acme/payments-api (PR #482) is the first repo; run locally via the hermetic stack (see e2e/README.md).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "PR list data settles" },
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "seeded PR title row is visible" },
+    { "cmd": ["find", "role", "link", "click","--name", "Add rate limiting to public API endpoints"], "label": "open PR #482 through its title link" },
+    { "cmd": ["wait", "--url", "/pulls/482"], "label": "navigate to the PR detail route" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail data settles" },
+    { "cmd": ["wait", "--text", "No brief yet"], "label": "PR Brief empty-state title is visible" },
+    { "cmd": ["wait", "--text", "Generate a Why+Risk brief for this PR."], "label": "PR Brief empty-state hint is visible" },
+    { "cmd": ["find", "role", "region", "hover", "--name", "PR Brief"], "label": "PR Brief section is a labelled region (hover only)" },
+    { "cmd": ["find", "role", "button", "hover", "--name", "Generate brief"], "label": "Generate brief button is present (hover only, never clicked)" }
+  ]
+}

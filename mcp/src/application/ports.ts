@@ -207,6 +207,74 @@ export interface BlastRadiusView {
   readonly limits: { readonly max_callers_per_symbol: number; readonly bfs_depth: number };
 }
 
+/** A stored brief's intent snapshot (mirrors the shared `Intent`). */
+export interface BriefIntentView {
+  readonly intent: string;
+  readonly in_scope: readonly string[];
+  readonly out_of_scope: readonly string[];
+}
+
+/** The blast snapshot of a brief; only the fields the tool exposes (AC-110). */
+export interface BriefBlastView {
+  readonly summary: string;
+  readonly degraded: boolean;
+  readonly reason: BlastReasonView | null;
+}
+
+/** One risk area of a brief (mirrors the shared `Risk`). */
+export interface BriefRiskView {
+  readonly kind: string;
+  readonly title: string;
+  readonly explanation: string;
+  readonly severity: 'high' | 'medium' | 'low';
+  readonly file_refs: readonly string[];
+}
+
+/** One place to read first (mirrors the shared `ReviewFocusItem`). */
+export interface BriefFocusView {
+  readonly file: string;
+  readonly line: number;
+  readonly reason: string;
+}
+
+/** One related earlier PR of a brief (mirrors the shared `PrHistoryItem`; the list is always empty today). */
+export interface BriefHistoryItemView {
+  readonly pr_number: number;
+  readonly title: string;
+  readonly merged_at: string;
+  readonly author: string;
+  readonly files_overlap: readonly string[];
+  readonly notes: string;
+}
+
+/** The stored brief with its generation metadata (mirrors the shared `PrBriefRecord`). */
+export interface PrBriefRecordView {
+  readonly pr_id: string;
+  readonly head_sha: string;
+  readonly stale: boolean;
+  readonly generated_at: string;
+  readonly model: string;
+  readonly tokens_in: number;
+  readonly tokens_out: number;
+  readonly cost_usd: number | null;
+  readonly missing: readonly string[];
+  readonly dropped: { readonly risks: number; readonly review_focus: number };
+  readonly brief: {
+    readonly summary: string;
+    readonly intent: BriefIntentView | null;
+    readonly blast: BriefBlastView | null;
+    readonly risks: { readonly risks: readonly BriefRiskView[] };
+    readonly review_focus: readonly BriefFocusView[];
+    readonly history: { readonly history: readonly BriefHistoryItemView[] };
+  };
+}
+
+/** Result of `GET /pulls/:id/brief` (mirrors the shared `PrBriefState`). */
+export interface PrBriefStateView {
+  readonly brief: PrBriefRecordView | null;
+  readonly generating: boolean;
+}
+
 /**
  * The DevDigest HTTP API as the tools see it. Every method rejects with {@link ApiFailure}.
  * The surface is deliberately narrow: reads, the two idempotent sync reads, and the single
@@ -236,6 +304,8 @@ export interface DevDigestApi {
   conventions(repoId: string, options?: CallOptions): Promise<ConventionListView>;
   /** `GET /pulls/:id/blast`: reads the repo-intel index; a 404 means the PR is unknown. */
   blastRadius(prId: string, options?: CallOptions): Promise<BlastRadiusView>;
+  /** `GET /pulls/:id/brief`: the stored brief (or null) and whether a generation is running; never generates. */
+  prBrief(prId: string, options?: CallOptions): Promise<PrBriefStateView>;
 }
 
 /** Time source; injected so waits are testable. */

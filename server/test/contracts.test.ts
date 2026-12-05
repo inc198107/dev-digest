@@ -20,6 +20,9 @@ import {
   Repo,
   PrDetail,
   PrBrief,
+  PrBriefRecord,
+  PrBriefState,
+  ReviewFocusItem,
 } from '@devdigest/shared';
 
 /** Valid blast radius fixture matching the extended contract. */
@@ -47,6 +50,16 @@ const blast = {
  * Contract tests — parse/round-trip the fixtures from data.jsx/data2.jsx
  * so feature agents can rely on the schemas matching the prototype data.
  */
+/** Valid PrBrief fixture in the new shape (summary, snapshots, risks, review focus, history). */
+const briefFixture = {
+  summary: 'Adds rate limiting to public endpoints.',
+  intent: { intent: 'x', in_scope: [], out_of_scope: [] },
+  blast,
+  risks: { risks: [] },
+  review_focus: [{ file: 'a.ts', line: 3, reason: 'entry point' }],
+  history: { history: [] },
+};
+
 describe('AI contracts parse fixtures', () => {
   it('Review + Finding (data.jsx VERDICT/FINDINGS)', () => {
     const review = Review.parse({
@@ -128,13 +141,43 @@ describe('AI contracts parse fixtures', () => {
 
   it('PrBrief composes the extended blast', () => {
     expect(() =>
-      PrBrief.parse({
-        intent: { intent: 'x', in_scope: [], out_of_scope: [] },
-        blast,
-        risks: { risks: [] },
-        history: { history: [] },
-      }),
+      PrBrief.parse(briefFixture),
     ).not.toThrow();
+  });
+
+  it('PrBrief accepts null intent and blast snapshots', () => {
+    expect(PrBrief.safeParse({ ...briefFixture, intent: null, blast: null }).success).toBe(true);
+    const { summary: _summary, ...noSummary } = briefFixture;
+    expect(PrBrief.safeParse(noSummary).success).toBe(false);
+  });
+
+  it('ReviewFocusItem rejects line 0', () => {
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 1, reason: 'r' }).success).toBe(true);
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 0, reason: 'r' }).success).toBe(false);
+  });
+
+  it('PrBriefRecord accepts cost_usd null', () => {
+    const record = {
+      pr_id: 'p1',
+      head_sha: 'abc',
+      stale: false,
+      generated_at: '2026-12-05T00:00:00.000Z',
+      model: 'm',
+      tokens_in: 10,
+      tokens_out: 5,
+      cost_usd: null,
+      missing: [],
+      dropped: { risks: 0, review_focus: 0 },
+      brief: briefFixture,
+    };
+    expect(PrBriefRecord.safeParse(record).success).toBe(true);
+    expect(PrBriefRecord.safeParse({ ...record, cost_usd: 0.01 }).success).toBe(true);
+    expect(PrBriefRecord.safeParse({ ...record, tokens_in: -1 }).success).toBe(false);
+  });
+
+  it('PrBriefState accepts brief null', () => {
+    expect(PrBriefState.safeParse({ brief: null, generating: false }).success).toBe(true);
+    expect(PrBriefState.safeParse({ brief: null }).success).toBe(false);
   });
 
   it('SmartDiff (data.jsx DIFF)', () => {

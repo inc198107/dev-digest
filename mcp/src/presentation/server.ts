@@ -19,7 +19,7 @@ export interface ServerDeps {
   readonly clock: Clock;
   readonly sleep: Sleep;
   readonly logger: Logger;
-  /** Defaults to the five-tool registry; tests may pass fewer or stubbed tools. */
+  /** Defaults to the six-tool registry; tests may pass fewer or stubbed tools. */
   readonly tools?: readonly AnyToolDefinition[];
 }
 

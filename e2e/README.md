@@ -35,7 +35,7 @@ A spec lives in `specs/NN-name.flow.json`:
 Flows target **read-only seeded data** (the demo repo `acme/payments-api`, PR
 #482, the seeded agents), so nothing triggers a model call.
 
-> **Precondition: a freshly-seeded DB.** Flow `02` follows the home redirect to
+> **Precondition: a freshly-seeded DB.** Flows `02`, `04`, `05` and `10` follow the home redirect to
 > the *first* repo, so it assumes the seeded demo repo is the only one. CI
 > guarantees this — `e2e-web.yml` brings up an empty Postgres and seeds it.
 > Your local dev DB usually has other imported repos, so running `npm test`
@@ -66,7 +66,7 @@ npm i -g agent-browser && agent-browser install
 
 The isolated Postgres is ephemeral (no persistent volume), so it's empty every
 run and the seeded demo repo `acme/payments-api` is the only one — which is
-exactly what flows 02/04/05 need.
+exactly what flows 02/04/05/10 need.
 
 ### Against your own running stack
 
@@ -105,3 +105,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
 | `08-skills` | `/skills` → redirect to the first skill's editor (Preview) → pick a skill in the list → Config (linked agent) → Stats → Versions → Add skill → community search drawer (no search typed) |
 | `09-conventions` | PR list → sidebar Conventions → `/repos/<id>/conventions` empty state + Run extraction (no scan) |
+| `10-pr-brief-empty` | PR list → open PR #482 via its title link → Overview "PR Brief" region empty state + "Generate brief" button (hover only, no generation) |

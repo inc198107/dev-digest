@@ -8,6 +8,7 @@ import {
   ConventionListViewSchema,
   ErrorEnvelopeSchema,
   LookupDetailsSchema,
+  PrBriefStateViewSchema,
   PullLookupViewSchema,
   RepoViewSchema,
   ReviewViewSchema,
@@ -269,6 +270,16 @@ export function createHttpApi(options: HttpApiOptions): DevDigestApi {
         route: 'GET /pulls/:id/blast',
         timeoutMs: timeouts.slowMs,
         schema: BlastRadiusViewSchema,
+        ...read(o),
+      }),
+
+    prBrief: (prId, o) =>
+      request({
+        method: 'GET',
+        path: `/pulls/${enc(prId)}/brief`,
+        route: 'GET /pulls/:id/brief',
+        timeoutMs: timeouts.readMs,
+        schema: PrBriefStateViewSchema,
         ...read(o),
       }),
   };

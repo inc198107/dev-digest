@@ -19,6 +19,8 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 | [pr-self-review](pr-self-review/SKILL.md) | Workflow | Pre-PR review of all local changes: routes each file to the skills above (one subagent per skill), runs onion checks, typecheck and unit tests; a critical finding blocks `gh pr create`/`merge` and `git push` via hooks |
+| [run-plan](run-plan/SKILL.md) | Workflow | Manual-only executor of an approved `docs/plans/*.md`: implementer waves (≤5 at once) or a single slice, then architecture-reviewer ‖ plan-verifier (AC → task → test → commit), findings shown to the user, one fix round; never pushes |
+| [workflow-retro](workflow-retro/SKILL.md) | Workflow | Manual-only retrospective of a multi-agent run: tokens, cache hit, tool calls, parallelism incl. nested sub-agents (`deep` reads subagent journals), recommendations and one row in `docs/retros/ledger.md` |
 
 When you add a skill, add it to [pr-self-review/routing.json](pr-self-review/routing.json)
 (`lanes` with the files it reviews, or `ignore`); the self-review reports skills it cannot route.

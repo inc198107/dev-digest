@@ -4,7 +4,11 @@
  * segment of it matches the allowlist below. Exit 0 = allow (no output),
  * exit 2 = block (one-line reason on stderr, which Claude Code feeds back).
  * Conservative by design: anything not recognised is rejected.
+ * With `--plan-only` (implementation-planner) package-manager runs (tests,
+ * typecheck) are rejected too: a planner reads code, it never executes it.
  */
+
+const PLAN_ONLY = process.argv.includes('--plan-only');
 
 const GIT_READ = new Set([
   'diff', 'log', 'show', 'status', 'rev-parse', 'ls-files', 'merge-base', 'grep',
@@ -93,6 +97,7 @@ function checkSegment(segment) {
       return args[0] === BOUNDARIES_SCRIPT ? null : 'bash is limited to check-boundaries.sh';
     case 'pnpm':
     case 'npm': {
+      if (PLAN_ONLY) return `${cmd} runs are not allowed in plan-only mode; implementers run the checks`;
       if (args.some((a) => /^(--outputFile|-u$|--update)/.test(a))) return 'test run must not write files';
       const ok = PKG_TASKS.some((task) => task.every((w, i) => args[i] === w));
       return ok ? null : `${cmd} ${args.join(' ')} is not an allowed check`;

@@ -16,7 +16,7 @@ their critical findings and talk to the user.
 
 ```
 plan.mjs ──► run-checks.mjs (background) ─────────────┐
-   └──► one subagent per lane (parallel) ─► dedupe + verify criticals ─► findings.json ─► record.mjs ─► verdict
+   └──► one subagent per lane (parallel) ─► check-lane.mjs ─► dedupe + verify criticals ─► findings.json ─► record.mjs ─► verdict
 gate: gh pr create|merge (PreToolUse hook) · git push (.githooks/pre-push) ─► gate.mjs checks the verdict
 ```
 
@@ -66,7 +66,8 @@ All paths below are relative to the repo root; scripts live in `.claude/skills/p
 2. Start one `general-purpose` subagent per lane, **at most 5 at a time**: launch the first 5,
    then start the next pending lane each time one finishes, until every lane has run. Build
    each prompt from [references/reviewer-prompt.md](references/reviewer-prompt.md), filling in
-   the lane's skill, skill file, base SHA and file list. Each returns a JSON array.
+   the lane's skill, skill file, base SHA, file list and file count. Each returns a JSON object
+   `{ filesReviewed, coverage, findings }`.
 3. Do not review lanes yourself while they run; wait for them. Do not edit any file in the
    working tree until `record.mjs` has run: an edit makes the run unrecordable.
 4. A failed check on files outside the change is often a known failure: look for it in the
@@ -75,8 +76,13 @@ All paths below are relative to the repo root; scripts live in `.claude/skills/p
 
 ## 3. Merge and verify
 
-1. Parse every lane's JSON. A lane that returned invalid JSON or failed: re-run it once; if it
-   fails again, add a `major` finding "lane <id> did not complete" for its first file.
+1. Save each lane's reply with the Write tool (a shell heredoc can drop backslash escapes) and
+   run `node .claude/skills/pr-self-review/scripts/check-lane.mjs <runDir> <laneId> <replyFile>`.
+   Exit 0 stores the lane's findings in `<runDir>/lanes/<laneId>.json`. Exit 1 means the reply
+   is invalid or incomplete (a bare array, `filesReviewed` below the lane's file count, a lane
+   file without a `coverage` note), usually a reviewer that answered without reading: re-run
+   the lane once with the printed reasons; if it fails again, add a `major` finding
+   "lane <id> did not complete" for its first file. A failed or crashed lane is re-run the same way.
 2. Deduplicate: findings on the same file and line range describing the same defect become one
    finding with the highest severity, `skill` = the lane that explained it best, and the other
    lanes in `alsoReportedBy`.
@@ -84,7 +90,8 @@ All paths below are relative to the repo root; scripts live in `.claude/skills/p
    the scenario through the code. If the evidence does not hold, or the scenario needs an
    unrealistic precondition, downgrade it to `major` and add "(downgraded: <why>)" to the
    title. Check the rubric in [references/severity.md](references/severity.md) again.
-4. Write the merged array to `<runDir>/findings.json` (fields in reviewer-prompt.md; `id`s
+4. Merge the arrays from `<runDir>/lanes/*.json` (deduplicated and verified as above) into
+   `<runDir>/findings.json` (fields in reviewer-prompt.md; `id`s
    `F1`, `F2`… in severity order; no `waived` field).
 
 ## 4. Record
@@ -156,6 +163,7 @@ never the goal. The gate needs only no unwaived critical.
 | [references/severity.md](references/severity.md) | Severity rubric with examples per lane |
 | [references/project-rules.md](references/project-rules.md) | Instructions of the built-in `project-rules` lane |
 | `scripts/plan.mjs` · `run-checks.mjs` · `record.mjs` | The three steps |
+| `scripts/check-lane.mjs` | Rejects a lane reply that does not cover every file of the lane; stores its findings |
 | `scripts/gate.mjs` | Gate for the PreToolUse hook and the pre-push hook |
 | `scripts/install-hooks.mjs` | Sets `core.hooksPath` to `.githooks` |
 

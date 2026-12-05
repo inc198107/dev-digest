@@ -14,7 +14,13 @@ How to use this template
 - One spec = one behaviour change. File lists, task order and implementation details belong to the
   plan (`docs/plans/<slug>.md`) unless they are part of an external contract.
 - Every unknown is written as `[NEEDS CLARIFICATION: <question>]`, never as an assumption.
-- The `spec-creator` agent writes drafts; only a person sets `approved`.
+- Lifecycle: `draft` (written by the `spec-creator` agent) → `approved` (a person) → `implemented`
+  (a person, after plan-verifier reports COMPLETE). Revising an approved spec puts it back to `draft`;
+  an implemented spec is replaced by a new spec with `Supersedes`.
+- AC ids are stable: plans, tasks and the plan-verifier matrix reference them. Never renumber or reuse
+  an id; a dropped criterion stays as `AC-n (removed: <reason>)`.
+- A spec is ready for implementation-planner only when it is `approved` and has no open
+  `[NEEDS CLARIFICATION]`.
 - Delete these comments in a real spec. Sections marked (optional) may be dropped.
 -->
 

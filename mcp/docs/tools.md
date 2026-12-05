@@ -1,6 +1,6 @@
 # DevDigest MCP tools
 
-Contracts of the five tools of the `devdigest` server, the response shape, budgets and error
+Contracts of the six tools of the `devdigest` server, the response shape, budgets and error
 codes. Source of truth is the code in `src/tools/` and `src/domain/`; the behaviour is specified in
 [`../../specs/devdigest-mcp.md`](../../specs/devdigest-mcp.md). Names carry no prefix; Claude Code
 shows them as `mcp__devdigest__<tool>`.
@@ -38,6 +38,7 @@ All input schemas are flat (string, integer, number, boolean or string-enum prop
 | `get_findings` | `run_id` (uuid), or `repo` + `pr` (1..10000000) (+ `agent`); `limit` (1..100, default 20), `offset` (0..10000), `min_severity` (`CRITICAL` \| `WARNING` \| `SUGGESTION`), `response_format` (`concise` \| `detailed`) | true | true | false | false |
 | `get_conventions` | `repo`, `include_pending` (default false), `limit` (1..100, default 30) | true | true | false | false |
 | `get_blast_radius` | `repo`, `pr` | true | true | false | false |
+| `get_pr_brief` | `repo`, `pr` | true | true | false | false |
 
 ## `list_agents`
 
@@ -180,6 +181,45 @@ flag off, too large, no data). Data (`symbols` are in the server's order and are
 - `Next:` points to the Resync button in the UI for `index_partial`, `no_data` and `index_failed`, to
   `REPO_INTEL_ENABLED` for `flag_off`, otherwise to the PR Overview link.
 
+## `get_pr_brief`
+
+The PR Brief DevDigest stored for a PR (SPEC-02): summary, risk areas (each with files), review focus
+(`file:line` and why), the intent snapshot, missing-input notes and whether the brief is outdated.
+Arguments `repo` (1..200 characters) and `pr` (integer 1..1000000). Read-only: it never generates a
+brief, never sends `POST /pulls/:id/brief`, never syncs the repo and never loads PR details (so it
+needs no GitHub token). Flow: `GET /pulls/lookup`, then `GET /pulls/:id/brief` (read timeout; the global
+limit of 120 requests per minute applies). Unknown repo gives `repo_not_connected`; an unknown or
+not-yet-synced PR (or a 404 of the brief route) gives `pr_not_found`; HTTP 429 gives `rate_limited`
+("DevDigest API requests are limited to 120 per minute").
+
+Headline (numbers and flags only): `PR brief of acme/api PR #12: 2 risks · 3 review focus items.`, with
+" The brief is outdated: the PR has new commits since it was generated." when stale and
+" A new brief is being generated." while a generation runs. Without a stored brief (not an error):
+`No PR brief is stored for acme/api PR #12 yet.` (or "...is being generated."). `Next:` names
+`get_blast_radius` for the full map (plus "call get_pr_brief again in about a minute" while generating);
+with no brief it gives the Overview URL (plus the same retry advice while generating).
+
+Data: every field of the brief record; the blast snapshot is reduced to `summary`, `degraded`,
+`reason`. Over the 20,000-character budget, long strings are shortened tier by tier, then list tails are
+cut; no field disappears and `truncated_by_budget: true` is set.
+
+```json
+{
+  "generating": false,
+  "brief": {
+    "pr_id": "...", "head_sha": "abc1234", "stale": false, "generated_at": "2026-12-01T10:00:00.000Z",
+    "model": "deepseek/deepseek-v4-flash", "tokens_in": 5200, "tokens_out": 640, "cost_usd": 0.0012,
+    "missing": ["..."], "dropped": { "risks": 0, "review_focus": 0 },
+    "summary": "...",
+    "intent": { "intent": "...", "in_scope": ["..."], "out_of_scope": ["..."] },
+    "blast": { "summary": "...", "degraded": false, "reason": null },
+    "risks": [{ "kind": "security", "title": "...", "explanation": "...", "severity": "high", "file_refs": ["src/a.ts"] }],
+    "review_focus": [{ "file": "src/a.ts", "line": 42, "reason": "..." }],
+    "history": { "history": [] }
+  }
+}
+```
+
 ## Budgets
 
 | Item | Limit | Measured (tests in `test/contract/`) |
@@ -203,7 +243,7 @@ Every error is `Error (<code>): <message> Next: <step>`.
 | `api_unreachable` | the API does not answer at `DEVDIGEST_API_URL`; start it with `./scripts/dev.sh` |
 | `request_timeout` | the API did not answer within the per-request timeout (reads 15 s; `GET /repos/:id/pulls` and `GET /pulls/:id` 60 s; `POST /pulls/:id/review` 30 s) |
 | `request_cancelled` | the client aborted the call |
-| `rate_limited` | HTTP 429 (review starts are limited to 10 per minute; blast radius reads to 60 per minute) |
+| `rate_limited` | HTTP 429 (review starts are limited to 10 per minute; blast radius reads to 60 per minute; `get_pr_brief` falls under the global limit of 120 per minute) |
 | `api_error` | another HTTP error; includes the status and at most 200 characters of the API message |
 | `bad_response` | the API answered with a body this server does not understand |
 | `repo_not_connected` | the repo is not connected; add it in the UI at `DEVDIGEST_WEB_URL` |

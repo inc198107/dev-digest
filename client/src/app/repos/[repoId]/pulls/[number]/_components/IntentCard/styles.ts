@@ -103,5 +103,6 @@ export const s = {
     color: "var(--text-tertiary)",
   } satisfies CSSProperties,
   skeletonStack: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
+  slot: { marginTop: 14 } satisfies CSSProperties,
   inlineError: { fontSize: 12.5, color: "var(--crit)" } satisfies CSSProperties,
 } as const;

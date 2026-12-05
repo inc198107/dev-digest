@@ -10,7 +10,7 @@ import { useTranslations } from "next-intl";
 import { Icon, Badge, CostBadge } from "@devdigest/ui";
 import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
-import { VerdictBanner } from "../VerdictBanner";
+import { VerdictBanner } from "@/components/verdict-banner";
 import { useDeleteReview } from "../../../../../../../lib/hooks/reviews";
 
 const VERDICT_COLOR: Record<string, string> = {

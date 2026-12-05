@@ -13,6 +13,15 @@ import { RepoProvider } from "./repo-context";
 import { ToastProvider, notify } from "./toast";
 import { ApiError } from "./api";
 
+declare module "@tanstack/react-query" {
+  interface Register {
+    mutationMeta: {
+      /** Custom toast text for a failed mutation; null falls back to the error message. */
+      errorMessage?: (err: unknown) => string | null;
+    };
+  }
+}
+
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return "Something went wrong";
@@ -39,7 +48,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
           },
         }),
         mutationCache: new MutationCache({
-          onError: (err) => notify.error(errorMessage(err)),
+          onError: (err, _vars, _ctx, mutation) =>
+            notify.error(mutation.meta?.errorMessage?.(err) ?? errorMessage(err)),
         }),
       })
   );

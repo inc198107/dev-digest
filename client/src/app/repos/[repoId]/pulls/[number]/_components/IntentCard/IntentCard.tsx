@@ -8,16 +8,19 @@ import { Badge, Button, EmptyState, ErrorState, Icon, SectionLabel, Skeleton } f
 import type { IntentSource, PrIntentRecord } from "@devdigest/shared";
 import { usePrIntent, useRecomputeIntent } from "@/lib/hooks/intent";
 import { CONFIDENCE_COLORS, WARNING_SOURCE_STATUSES } from "./constants";
-import { errorMessage, formatComputedAt, isRateLimited } from "./helpers";
+import { formatComputedAt, isRateLimited } from "@/lib/computed-time";
+import { errorMessage } from "./helpers";
 import { s } from "./styles";
 
 interface IntentCardProps {
   prId: string | null | undefined;
   /** True once the PR detail has loaded (the server reads `pr_files` filled by that request). */
   enabled: boolean;
+  /** Optional block shown at the bottom of the card in every state (loading, data, empty, error) (the brief's Risk areas). */
+  risks?: React.ReactNode;
 }
 
-export function IntentCard({ prId, enabled }: IntentCardProps) {
+export function IntentCard({ prId, enabled, risks }: IntentCardProps) {
   const t = useTranslations("intent");
   const query = usePrIntent(prId, enabled);
   const recompute = useRecomputeIntent();
@@ -36,6 +39,7 @@ export function IntentCard({ prId, enabled }: IntentCardProps) {
           body={errorMessage(query.error) ?? t("error.fallback")}
           onRetry={() => query.refetch()}
         />
+        {risks && <div style={s.slot}>{risks}</div>}
       </section>
     );
   }
@@ -63,6 +67,7 @@ export function IntentCard({ prId, enabled }: IntentCardProps) {
             ctaLoading={recompute.isPending}
           />
         )}
+        {risks && <div style={s.slot}>{risks}</div>}
       </section>
     );
   }
@@ -123,6 +128,8 @@ export function IntentCard({ prId, enabled }: IntentCardProps) {
             emptyText={t("noItems")}
           />
         </div>
+
+        {risks}
 
         <SourcesRow sources={data.sources} />
 

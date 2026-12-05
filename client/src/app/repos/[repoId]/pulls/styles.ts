@@ -37,6 +37,14 @@ export const s = {
     textOverflow: "ellipsis",
     color: hover ? "var(--accent-text)" : "var(--text-primary)",
   }),
+  rowLink: {
+    display: "block",
+    color: "inherit",
+    textDecoration: "none",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  } satisfies CSSProperties,
   rowNumber: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   authorCell: {
     display: "flex",

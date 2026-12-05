@@ -1,5 +1,6 @@
-import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { render, screen, cleanup, within, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { DiffViewer } from "..";
 import type { DiffAnnotation, DiffAnnotationsApi } from "..";
@@ -40,6 +41,96 @@ function mount(api: Partial<DiffAnnotationsApi> = {}, defaultOpen?: (p: string) 
     </NextIntlClientProvider>
   );
 }
+
+/** Mounts the viewer with a deep-link target. */
+function mountTarget(
+  target: { file: string; line: number | null },
+  defaultOpen?: (p: string) => boolean,
+) {
+  render(
+    <NextIntlClientProvider locale="en" messages={{ shell: shellMessages }}>
+      <DiffViewer files={files} target={target} defaultOpen={defaultOpen} />
+    </NextIntlClientProvider>
+  );
+}
+
+describe("FileCard deep-link target", () => {
+  const scroll = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    scroll.mockReset();
+    Element.prototype.scrollIntoView = scroll;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("opens a collapsed card, frames it, scrolls to the line and drops the highlight after 1.7 s", () => {
+    mountTarget({ file: "src/config.ts", line: 3 }, () => false);
+
+    expect(screen.getByText("const c = 4;")).toBeInTheDocument();
+    const row = document.querySelector('[data-diff-line="RIGHT:3"]') as HTMLElement;
+    expect(row).toHaveTextContent("const c = 4;");
+    expect(document.querySelector('[data-diff-line="RIGHT:2"]')).toHaveTextContent("const b = 3;");
+    const card = screen.getByText("src/config.ts").closest('[role="button"]')!.parentElement!;
+    expect(card.style.border).toContain("var(--accent)");
+    const other = screen.getByText("src/other.ts").closest('[role="button"]')!.parentElement!;
+    expect(other.style.border).not.toContain("var(--accent)");
+
+    act(() => {
+      vi.advanceTimersByTime(80);
+    });
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.instances[0]).toBe(row);
+    expect(scroll).toHaveBeenCalledWith({ block: "center" });
+    expect(row.style.outline).toContain("var(--accent)");
+
+    act(() => {
+      vi.advanceTimersByTime(1700);
+    });
+    expect(row.style.outline).toBe("");
+  });
+
+  it("scrolls to the card when the line is missing or not given", () => {
+    mountTarget({ file: "src/config.ts", line: 99 });
+    act(() => {
+      vi.advanceTimersByTime(80);
+    });
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.instances[0]).toBe(
+      screen.getByText("src/config.ts").closest('[role="button"]')!.parentElement,
+    );
+  });
+
+  it("expands a card larger than 200 lines", () => {
+    const big: PrFile[] = [
+      { path: "big.ts", additions: 300, deletions: 0, patch: "@@ -0,0 +1 @@\n+only" },
+    ];
+    render(
+      <NextIntlClientProvider locale="en" messages={{ shell: shellMessages }}>
+        <DiffViewer files={big} target={{ file: "big.ts", line: 1 }} />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText("only")).toBeInTheDocument();
+  });
+});
+
+describe("FileCard header keyboard", () => {
+  it("toggles on Enter and Space and reports aria-expanded", async () => {
+    const user = userEvent.setup();
+    mount();
+    const header = screen.getByText("src/other.ts").closest('[role="button"]') as HTMLElement;
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    header.focus();
+    await user.keyboard("{Enter}");
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("x")).not.toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("x")).toBeInTheDocument();
+  });
+});
 
 describe("FileCard annotations", () => {
   it("shows the card under its line, a dot only on annotated files, and unmatched ones at the end", () => {

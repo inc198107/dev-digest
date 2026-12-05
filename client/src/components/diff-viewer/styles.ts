@@ -18,6 +18,12 @@ export const s = {
     padding: "10px 12px",
     cursor: "pointer",
   } satisfies CSSProperties,
+  fileCardTarget: { border: "1px solid var(--accent)" } satisfies CSSProperties,
+  lineHighlight: {
+    background: "var(--accent-bg)",
+    outline: "1px solid var(--accent)",
+    outlineOffset: -1,
+  } satisfies CSSProperties,
   fileIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
   filePath: {
     fontSize: 13,

@@ -8,6 +8,7 @@
   "noRisks": "No notable risks flagged.",
   "noHistory": "No prior PRs overlap these files.",
   "overlap": "{count} overlap",
+  "fileNotInDiff": "File not in this PR's diff",
   "unavailable": "Brief not available yet.",
   "unavailableHint": "Run a review or open the PR to compute it.",
   "why": {
@@ -15,5 +16,46 @@
     "blame": "blame",
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
-  }
+  },
+  "section": {
+    "title": "PR Brief",
+    "empty": "No brief yet. Generate one to see why this PR exists and where it can break.",
+    "generate": "Generate brief",
+    "regenerate": "Regenerate brief",
+    "generating": "Generating brief",
+    "loading": "Loading brief",
+    "stale": "Outdated: new commits since this brief",
+    "retry": "Retry",
+    "loadError": "Could not load the brief.",
+    "generateError": "Could not generate the brief.",
+    "emptyTitle": "No brief yet",
+    "emptyBody": "Generate a Why+Risk brief for this PR."
+  },
+  "removed": "{count, plural, one {# item removed} other {# items removed}}: file not in this PR or its blast radius",
+  "footer": {
+    "generated": "Generated {time}",
+    "model": "Model {model}",
+    "tokens": "{tokensIn}→{tokensOut}",
+    "cost": "Cost {cost}"
+  },
+  "riskAreas": {
+    "title": "Risk areas",
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "expand": "Show details",
+    "collapse": "Hide details",
+    "files": "{count, plural, one {# file} other {# files}}",
+    "loading": "Loading risk areas"
+  },
+  "reviewFocus": {
+    "title": "Review focus — read these first",
+    "empty": "No review focus items.",
+    "loading": "Loading review focus"
+  },
+  "rateLimited": "Brief generation is limited to 5 per minute. Try again in a minute.",
+  "openOnGithub": "Open on GitHub",
+  "dismiss": "Dismiss"
 }

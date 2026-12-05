@@ -1,7 +1,7 @@
 # SDK spike results (T2)
 
 Date: 2026-12-02. Host: Windows 11, Git Bash, Node 22, Claude Code 2.1.334 (model claude-opus-5-5).
-Spike code (`mcp/spike/`, `spike_info`) was deleted at the end; only the `get_blast_radius` stub stays in `mcp/src/main.ts`.
+Spike code (`mcp/spike/`, `spike_info`) was deleted at the end; at the time only a `get_blast_radius` stub stayed (since replaced by the real tool, see `tools.md`).
 
 ## Verdict
 

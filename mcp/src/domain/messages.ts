@@ -82,13 +82,14 @@ export function agentDisabled(name: string, webUrl: string): ErrorOutcome {
 
 /**
  * The API answered HTTP 429 (A13: recognised by status).
+ * @param limitNote Trusted sentence that says what is limited; defaults to the review-start limit.
  * @returns the error outcome
  */
-export function rateLimited(): ErrorOutcome {
+export function rateLimited(limitNote = 'review starts are limited to 10 per minute'): ErrorOutcome {
   return fail(
     'rate_limited',
     'DevDigest API rate limit reached (HTTP 429)',
-    'Wait about a minute and call this tool again; review starts are limited to 10 per minute.',
+    `Wait about a minute and call this tool again; ${limitNote}.`,
   );
 }
 
@@ -159,18 +160,6 @@ export function noReview(repo: string, pr: number, agent?: string, reviewedBy: r
  */
 export function invalidArguments(problem: string, example: string): ErrorOutcome {
   return fail('invalid_arguments', problem, `Call it like this: ${example}`);
-}
-
-/**
- * Stub answer of `get_blast_radius` (D4, R14).
- * @returns the error outcome
- */
-export function notImplemented(): ErrorOutcome {
-  return fail(
-    'not_implemented',
-    'get_blast_radius is not implemented yet. Planned milestone: M4 Blast Radius (repo-intel getBlastRadius(repoId, files), not wired yet).',
-    'Use get_findings for review results.',
-  );
 }
 
 /**

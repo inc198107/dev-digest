@@ -1,6 +1,7 @@
 import type {
   ActiveRunView,
   AgentView,
+  BlastRadiusView,
   ConventionView,
   FindingView,
   PullLookupView,
@@ -100,6 +101,50 @@ export function convention(over: Partial<ConventionView> = {}): ConventionView {
     evidence_path: 'src/domain/result.ts',
     confidence: 0.91234,
     accepted: true,
+    ...over,
+  };
+}
+
+/**
+ * A two-symbol blast map: `chargeCard` has 2 callers, an endpoint and a cron; `formatMoney` has
+ * 1 caller; `legacyHelper` is changed but has no callers.
+ * @param over Overrides.
+ * @returns the map
+ */
+export function blast(over: Partial<BlastRadiusView> = {}): BlastRadiusView {
+  return {
+    changed_symbols: [
+      { name: 'chargeCard', file: 'src/payments/charge.ts', kind: 'function' },
+      { name: 'formatMoney', file: 'src/payments/money.ts', kind: 'function' },
+      { name: 'legacyHelper', file: 'src/payments/legacy.ts', kind: 'function' },
+    ],
+    downstream: [
+      {
+        symbol: 'chargeCard',
+        file: 'src/payments/charge.ts',
+        callers: [
+          { name: 'postCharge', file: 'src/routes/charge.ts', line: 34 },
+          { name: 'retryCharge', file: 'src/jobs/retry.ts', line: 12 },
+        ],
+        total_callers: 2,
+        endpoints_affected: ['POST /charges'],
+        crons_affected: ['nightly-retry'],
+      },
+      {
+        symbol: 'formatMoney',
+        file: 'src/payments/money.ts',
+        callers: [{ name: 'renderReceipt', file: 'src/routes/receipt.ts', line: 8 }],
+        total_callers: 1,
+        endpoints_affected: ['GET /receipts/:id'],
+        crons_affected: [],
+      },
+    ],
+    summary: '3 changed symbols · 3 callers · 2 endpoints · 1 cron/jobs',
+    totals: { symbols: 3, callers: 3, endpoints: 2, crons: 1 },
+    degraded: false,
+    reason: null,
+    indexed_sha: 'abc1234def5678',
+    limits: { max_callers_per_symbol: 20, bfs_depth: 2 },
     ...over,
   };
 }

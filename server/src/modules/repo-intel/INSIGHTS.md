@@ -11,12 +11,16 @@
 ## What Doesn't Work
 <!-- Dead ends and anti-patterns. The most skipped section and the most valuable one. -->
 - 2026-11-21 · pipeline/full.ts, pipeline/incremental.ts (per-file parse watchdog) · Do not count on `withTimeout(…, MAX_PARSE_MS_PER_FILE)` to stop a slow file; a real limit needs the parse off the main thread (`worker_threads`) — `parseSymbols`/`parseReferences` are synchronous, block the event loop and finish before the timer can fire (repro: 300 ms busy loop under a 50 ms `withTimeout` resolved after 300 ms, no `TimeoutError`).
+- 2026-12-03 · `repository.ts` `getResolvedCallers` · Join `file_rank` with `leftJoin` + `coalesce(rank, 0)`, not `innerJoin` — the inner join silently dropped every caller in a file without a `file_rank` row (a `partial` index skips rank), so blast showed no callers at all.
 
 ## Codebase Patterns
 <!-- Conventions and architectural decisions not stated in CLAUDE.md or README.md. -->
+- 2026-12-03 · `service.ts` `getBlastRadius` ← `repository.ts` `tryGetIndexState` · Derive `index_partial` from `status === 'partial'` in a facade method — the state row leaves `degraded` unset for `partial`, so the persistent blast path answered `degraded: false` for an incomplete index until M4.
+- 2026-12-03 · `service.ts` `persistentBlast` (cap tests) · Give each capped caller its own file or enclosing symbol in fixtures — callers are deduped by `(fromPath, enclosing symbol, declFile, symbol)`, so 25 reference lines in one file collapse into one caller and the `MAX_CALLERS_PER_SYMBOL` cap is never hit.
 
 ## Tool & Library Notes
 <!-- Dependency quirks: versions, flags, platform issues. -->
+- 2026-12-03 · `adapters/codeindex/extract.ts` `extractEndpoints` → `file_facts` · Skip facts of test paths when attributing endpoints — the regexes read `app.inject({ method: 'DELETE', url: '/agents/${agentId}' })` in `*.it.test.ts` as routes, and the blast hop-2 import walk reaches every test that imports `app.ts` (PR #11: 84 endpoints, 10 after `isTestPath` in `modules/blast/domain.ts`); template routes such as `POST /findings/:id/${action}` stay literal.
 
 ## Recurring Errors & Fixes
 <!-- Error message → cause → fix. -->
@@ -28,3 +32,4 @@
 
 ## Open Questions
 <!-- What is still unclear. -->
+- 2026-12-03 · `decl_file` resolution through barrels · Do references that import through a barrel (`./_components/DiffTab`, `@/lib/hooks`) resolve `decl_file` to the barrel `index.ts` instead of the declaring file? Live blast of PR #11 listed `DiffTab` and the `reviews` hooks under no callers although `page.tsx` imports `DiffTab` via its barrel; the DB rows were not inspected (psql was blocked).

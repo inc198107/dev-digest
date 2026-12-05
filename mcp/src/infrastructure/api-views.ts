@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import type { Agent, ConventionList, FindingRecord, PullLookupResult, Repo, ReviewRecord, RunDetail } from '@devdigest/shared';
+import type { Agent, BlastRadius, ConventionList, FindingRecord, PullLookupResult, Repo, ReviewRecord, RunDetail } from '@devdigest/shared';
 import type {
   ActiveRunView,
   AgentView,
+  BlastRadiusView,
   ConventionListView,
   FindingView,
   PullLookupView,
@@ -116,6 +117,31 @@ export const ConventionListViewSchema: z.ZodType<ConventionListView> = z.object(
   last_scan_at: z.string().nullable(),
 });
 
+export const BlastRadiusViewSchema: z.ZodType<BlastRadiusView> = z.object({
+  changed_symbols: z.array(z.object({ name: z.string(), file: z.string(), kind: z.string() })),
+  downstream: z.array(
+    z.object({
+      symbol: z.string(),
+      file: z.string(),
+      callers: z.array(z.object({ name: z.string(), file: z.string(), line: z.number() })),
+      total_callers: z.number(),
+      endpoints_affected: z.array(z.string()),
+      crons_affected: z.array(z.string()),
+    }),
+  ),
+  summary: z.string(),
+  totals: z.object({
+    symbols: z.number(),
+    callers: z.number(),
+    endpoints: z.number(),
+    crons: z.number(),
+  }),
+  degraded: z.boolean(),
+  reason: z.enum(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data']).nullable(),
+  indexed_sha: z.string().nullable(),
+  limits: z.object({ max_callers_per_symbol: z.number(), bfs_depth: z.number() }),
+});
+
 /** Error envelope `{ error: { code, message, details? } }`; every field tolerated as missing. */
 export const ErrorEnvelopeSchema = z.object({
   error: z
@@ -145,4 +171,5 @@ export type SharedParityChecks = [
   Assert<Fits<ReviewRecord, ReviewView>>,
   Assert<Fits<RunDetail, RunView>>,
   Assert<Fits<ConventionList, ConventionListView>>,
+  Assert<Fits<BlastRadius, BlastRadiusView>>,
 ];

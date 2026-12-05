@@ -13,7 +13,7 @@
  * raw-SQL probes below MUST swallow `undefined_table` (Postgres 42P01) so the
  * facade keeps returning degraded — never throws.
  */
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { clampIndexedName } from '../../db/schema/context.js';
@@ -126,6 +126,8 @@ export interface FullSymbolRow {
 export interface ResolvedCallerRow {
   fromPath: string;
   toSymbol: string;
+  /** Declaring (changed) file the reference resolved to. */
+  declFile: string;
   line: number;
   rank: number;
 }
@@ -499,22 +501,31 @@ export class RepoIntelRepository {
       .where(and(eq(t.symbols.repoId, repoId), inArray(t.symbols.path, paths)));
   }
 
-  /** Resolved cross-file callers of symbols declared in `declFiles`. */
+  /**
+   * Resolved cross-file callers of symbols declared in `declFiles`. A reference
+   * made from the declaring file itself is excluded in SQL, and a missing
+   * `file_rank` row yields rank 0 instead of dropping the caller.
+   * @param repoId Repo whose references are read.
+   * @param declFiles Changed files that declare the symbols.
+   * @param names Symbol names declared in those files.
+   * @returns Rows ordered by `from_path, line` (deterministic).
+   */
   async getResolvedCallers(
     repoId: string,
     declFiles: string[],
     names: string[],
   ): Promise<ResolvedCallerRow[]> {
     if (declFiles.length === 0 || names.length === 0) return [];
-    return this.db
+    const rows = await this.db
       .select({
         fromPath: t.references.fromPath,
         toSymbol: t.references.toSymbol,
+        declFile: t.references.declFile,
         line: t.references.line,
-        rank: t.fileRank.rank,
+        rank: sql<number>`coalesce(${t.fileRank.rank}, 0)`,
       })
       .from(t.references)
-      .innerJoin(
+      .leftJoin(
         t.fileRank,
         and(
           eq(t.fileRank.repoId, t.references.repoId),
@@ -526,8 +537,31 @@ export class RepoIntelRepository {
           eq(t.references.repoId, repoId),
           inArray(t.references.declFile, declFiles),
           inArray(t.references.toSymbol, names),
+          ne(t.references.fromPath, t.references.declFile),
         ),
-      );
+      )
+      .orderBy(asc(t.references.fromPath), asc(t.references.line));
+    return rows.flatMap((r) =>
+      r.declFile === null ? [] : [{ ...r, declFile: r.declFile, rank: Number(r.rank) }],
+    );
+  }
+
+  /**
+   * Reverse import edges: which files import any of `files`.
+   * @param repoId Repo whose `file_edges` are read.
+   * @param files Imported (target) files.
+   * @returns `{ fromFile, toFile }` rows with `toFile` in `files`; `[]` for empty input.
+   */
+  async getImporters(
+    repoId: string,
+    files: string[],
+  ): Promise<Array<{ fromFile: string; toFile: string }>> {
+    if (files.length === 0) return [];
+    return this.db
+      .select({ fromFile: t.fileEdges.fromFile, toFile: t.fileEdges.toFile })
+      .from(t.fileEdges)
+      .where(and(eq(t.fileEdges.repoId, repoId), inArray(t.fileEdges.toFile, files)))
+      .orderBy(asc(t.fileEdges.toFile), asc(t.fileEdges.fromFile));
   }
 
   /** Per-file facts (endpoints/crons) for the given files. */

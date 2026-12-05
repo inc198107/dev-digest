@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiFailure, type DevDigestApi } from '../../src/application/ports.js';
 import { createHttpApi } from '../../src/infrastructure/http-api.js';
 import { createFakeFetch, json, type FakeFetch } from '../fakes/fake-fetch.js';
-import { activeRun, agent, convention, pull, repo, review, run } from '../fixtures/api-responses.js';
+import { activeRun, agent, blast, convention, pull, repo, review, run } from '../fixtures/api-responses.js';
 
 const BASE = 'http://localhost:3001';
 
@@ -70,6 +70,7 @@ describe('createHttpApi success paths', () => {
       if (req.method === 'POST') return json({ pr_id: 'p', runs: [{ run_id: 'r', agent_id: 'a', agent_name: 'n' }], reviews: [] });
       if (req.url.includes('/pulls/lookup')) return json(pull());
       if (req.url.endsWith('/conventions')) return json({ candidates: [], last_scan_at: null });
+      if (req.url.endsWith('/blast')) return json(blast());
       if (req.url.endsWith('/runs/active') || req.url.endsWith('/reviews') || req.url.endsWith('/agents') || req.url.endsWith('/repos')) return json([]);
       if (req.url.includes('/runs/')) return json(run());
       return json({});
@@ -85,9 +86,44 @@ describe('createHttpApi success paths', () => {
     await api.getRun('r');
     await api.reviewsForPull('p');
     await api.conventions('r');
+    await api.blastRadius('p');
     const writes = fake.seen.filter((r) => r.method !== 'GET');
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({ method: 'POST', url: `${BASE}/pulls/p/review` });
+  });
+
+  it('reads GET /pulls/:id/blast, strips unknown keys and maps 404, 429 and a bad body', async () => {
+    const ok = createFakeFetch(() => json({ ...blast(), extra: 'x' }));
+    const view = await apiWith(ok).blastRadius('pr-482');
+    expect(view).toEqual(blast());
+    expect(ok.seen[0]?.url).toBe(`${BASE}/pulls/pr-482/blast`);
+
+    const missing = createFakeFetch(() => json({ error: { code: 'not_found', message: 'Pull request not found' } }, 404));
+    const f404 = await failureOf(apiWith(missing).blastRadius('p'));
+    expect([f404.kind, f404.route]).toEqual(['not_found', 'GET /pulls/:id/blast']);
+
+    const limited = createFakeFetch(() => json({ error: { message: 'slow down' } }, 429));
+    expect((await failureOf(apiWith(limited).blastRadius('p'))).kind).toBe('rate_limited');
+
+    const bad = createFakeFetch(() => json({ ...blast(), reason: 'bogus' }));
+    expect((await failureOf(apiWith(bad).blastRadius('p'))).kind).toBe('bad_response');
+  });
+
+  it('gives the blast call the slow timeout, not the read timeout', async () => {
+    const delayed = (): FakeFetch =>
+      createFakeFetch(
+        (_req, signal) =>
+          new Promise<Response>((resolve, reject) => {
+            const timer = setTimeout(() => resolve(json(blast())), 150);
+            signal.addEventListener('abort', () => {
+              clearTimeout(timer);
+              reject(signal.reason);
+            });
+          }),
+      );
+    const timeouts = { readMs: 30, slowMs: 2_000, startMs: 2_000 };
+    expect(await apiWith(delayed(), timeouts).blastRadius('p')).toEqual(blast());
+    expect((await failureOf(apiWith(delayed(), timeouts).listRepos())).kind).toBe('timeout');
   });
 
   it('url-encodes ids in paths', async () => {

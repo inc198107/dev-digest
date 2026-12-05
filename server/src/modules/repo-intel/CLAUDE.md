@@ -32,8 +32,10 @@ facade methods, routes). Server-wide rules: `../../../CLAUDE.md`.
 ## Do not touch
 - `INDEXER_VERSION`: bumping it forces a full rebuild of every indexed repo on the next
   refresh (`incremental.ts` compares versions). Bump only when the stored data shape changes.
-- Facade methods not yet called by reviews (`getBlastRadius`, `getUnresolvedReferences`,
-  `getCriticalPaths`): reserved for later milestones (M4, M6). `getConventionSamples` is the
+- `getBlastRadius` is read by the `blast` module (`GET /pulls/:id/blast`, M4): keep its degraded
+  `reason`s, the per-symbol caller cap, `source`, `limits` and the import walk stable, the mapper
+  relies on them. Facade methods not yet called (`getUnresolvedReferences`, `getCriticalPaths`):
+  reserved for later milestones (M6). `getConventionSamples` is the
   Conventions Extractor's file pool (M2, `modules/conventions`): keep its "no tests, configs,
   migrations" filter, the extractor relies on it.
 

@@ -50,14 +50,16 @@ export interface IndexState extends IndexResult {
 }
 
 // ---------------------------------------------------------------------------
-// Blast radius (facade method `getBlastRadius`). Adopted by blast/service.ts in
-// T2; in T1 the facade returns a degraded best-effort over container.codeIndex.
+// Blast radius (facade method `getBlastRadius`). Served from the persistent
+// index when usable, otherwise from a best-effort clone scan (`source: 'scan'`).
 // ---------------------------------------------------------------------------
 
 export interface BlastChangedSymbol {
   file: string;
   name: string;
   kind: string;
+  /** Callers before the per-symbol cap. */
+  totalCallers: number;
 }
 
 export interface BlastCallerRow {
@@ -65,23 +67,40 @@ export interface BlastCallerRow {
   symbol: string;
   /** Which changed symbol this caller reaches. */
   viaSymbol: string;
+  /** Declaring (changed) file of `viaSymbol`. */
+  viaFile: string;
   /** 1-based line of the reference (representative; for the BlastRadius view). */
   line: number;
   /** file_rank.rank of the caller file (0 in the degraded/ripgrep path). */
   rank: number;
 }
 
+/** Limits the facade actually applied to a blast result. */
+export interface BlastLimits {
+  maxCallersPerSymbol: number;
+  bfsDepth: number;
+}
+
 export interface BlastResult {
   changedSymbols: BlastChangedSymbol[];
+  /** Capped per `(viaFile, viaSymbol)` at `limits.maxCallersPerSymbol`. */
   callers: BlastCallerRow[];
-  /** "METHOD /path" (via extractEndpoints / file_facts) — flat union. */
+  /** "METHOD /path" (via extractEndpoints / file_facts) — flat union, kept for compatibility. */
   impactedEndpoints: string[];
   /**
-   * Per-caller-file precomputed facts, so consumers (blast) can attribute
-   * endpoints/crons to the changed symbol whose callers live in that file.
-   * Present on the persistent (non-degraded) path; absent otherwise.
+   * Per-file precomputed facts for every reached file, so consumers (blast) can
+   * attribute endpoints/crons to the changed symbol whose callers reach that
+   * file. Present on both paths (the scan path extracts them from the clone).
    */
   factsByFile?: Record<string, { endpoints: string[]; crons: string[] }>;
+  /** Reverse import edges (file -> files importing it) for hops 2..bfsDepth; index path only. */
+  importersByFile?: Record<string, string[]>;
+  /** Where the data came from: the persistent index or the clone scan. */
+  source: 'index' | 'scan';
+  /** `repo_index_state.last_indexed_sha`; absent on the scan path. */
+  indexedSha?: string;
+  /** `bfsDepth` is BFS_DEPTH on the index path and 1 on the scan path. */
+  limits: BlastLimits;
   degraded?: boolean;
   reason?: DegradedReason;
 }

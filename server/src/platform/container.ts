@@ -58,6 +58,7 @@ import type {
   IntentPullSource,
   IntentStore,
 } from '../modules/intent/ports.js';
+import type { BlastPullSource } from '../modules/blast/ports.js';
 import { createPromptLog, type PromptLog } from './prompt-log.js';
 
 /**
@@ -124,6 +125,7 @@ export class Container {
   private _conventionSources?: RepoSources;
   private _intentStore?: IntentStore;
   private _intentPullSource?: IntentPullSource;
+  private _blastPullSource?: BlastPullSource;
   private _intentDocuments?: IntentDocuments;
   private _intentService?: IntentService;
   private _promptLog?: PromptLog;
@@ -242,6 +244,25 @@ export class Container {
       },
       samplePaths: (repoId, n) => this.repoIntel.getConventionSamples(repoId, n),
       readFile: (repo, path) => this.git.readFile(repo, path).catch(() => null),
+    });
+  }
+
+  /**
+   * What the blast radius reads of a PR: the pull (workspace-scoped) and the paths of its stored
+   * files, as plain objects over the review repository.
+   * @returns The lazily built, cached pull source for the blast use case.
+   */
+  get blastPullSource(): BlastPullSource {
+    return (this._blastPullSource ??= {
+      getPull: async (workspaceId, prId) => {
+        const pull = await this.reviewRepo.getPull(workspaceId, prId);
+        if (!pull) return undefined;
+        return { id: pull.id, repoId: pull.repoId };
+      },
+      getChangedFiles: async (prId) => {
+        const rows = await this.reviewRepo.getPrFiles(prId);
+        return rows.map((r) => r.path);
+      },
     });
   }
 

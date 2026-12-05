@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { agent, convention, maxedReview, pull, repo } from '../fixtures/api-responses.js';
+import { agent, blast, convention, maxedReview, pull, repo } from '../fixtures/api-responses.js';
 import { connect, type Harness } from './harness.js';
 
 let h: Harness;
@@ -60,6 +60,27 @@ describe('response budgets (text the model sees)', () => {
     expect(s['has_more']).toBe(true);
     expect(s['next_offset']).toBe(shown);
     expect(s['truncated_by_budget']).toBe(true);
+  });
+
+  it('get_blast_radius on 60 symbols with long names and 20 callers each stays within 21000 chars and cuts', async () => {
+    h.api.blastMap = blast({
+      changed_symbols: [],
+      downstream: Array.from({ length: 60 }, (_, i) => ({
+        symbol: `S${i}`.padEnd(100, 's'),
+        file: `src/${i}/`.padEnd(80, 'f'),
+        callers: Array.from({ length: 20 }, (_, j) => ({ name: `caller${j}`.padEnd(60, 'c'), file: `src/c/${j}/`.padEnd(80, 'p'), line: j + 1 })),
+        total_callers: 37,
+        endpoints_affected: ['GET /a'.padEnd(100, 'e')],
+        crons_affected: [],
+      })),
+    });
+    const r = await call('get_blast_radius', { repo: 'acme/payments-api', pr: 482 });
+    process.stderr.write(`[budget] get_blast_radius 60 symbols: ${r.text.length} chars\n`);
+    expect(r.isError).toBe(false);
+    expect(r.blocks).toBe(1);
+    expect(r.text.length).toBeLessThanOrEqual(21_000);
+    expect(r.structured?.['has_more']).toBe(true);
+    expect(r.structured?.['truncated_by_budget']).toBe(true);
   });
 
   it('list_agents on 8 agents with long descriptions stays within 6500 chars and never leaks a prompt', async () => {

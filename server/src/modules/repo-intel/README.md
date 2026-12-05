@@ -38,7 +38,7 @@ touch the pipeline internals:
 - `getRepoMap(repoId)` → the cached repo skeleton (fed into the **review prompt**).
 - `getFileRank(repoId, files)` → importance percentile per changed file.
 - `getCallerSignatures(repoId, files, limit)` → callers of changed symbols.
-- `getBlastRadius(repoId, files)` → impacted symbols / callers (used by L04).
+- `getBlastRadius(repoId, files)` → impacted symbols / callers (read by the `blast` module, see below).
 - `getUnresolvedReferences(repoId, …)` → phantom-symbol detection (used by L06).
 - `getConventionSamples(repoId)` → top-ranked files for convention extraction (L02).
 
@@ -46,6 +46,32 @@ In the starter, only `getRepoMap` / `getFileRank` / `getCallerSignatures` are
 wired — into `modules/reviews/run-executor.ts`, which adds the repo map and a
 high-blast-radius note to the prompt. Toggled by `REPO_INTEL_ENABLED` (global)
 and a per-agent `repo_intel` flag.
+
+### `getBlastRadius` (M4)
+
+Called exactly once per `GET /pulls/:id/blast` request by `modules/blast/` (the pure mapper there
+groups the result; see `../../../../specs/blast-radius.md`). Result fields:
+
+- `changedSymbols[]` with `totalCallers` (before the cap) and `callers[]` rows
+  `{ file, symbol, viaSymbol, viaFile, line, rank }`. The cap `MAX_CALLERS_PER_SYMBOL` (20) applies
+  **per changed symbol** (grouped by `(viaFile, viaSymbol)`; rank desc, file asc, line asc), not to
+  the whole list. The declaring file is never among its own callers (SQL `from_path <> decl_file`
+  plus a shadowing check); two references of one function collapse to the smallest line.
+- `source`: `'index'` (persistent path: only Postgres is read, no clone read, no re-parse) or
+  `'scan'` (best-effort ripgrep over the clone). `indexedSha` is the index's `last_indexed_sha`
+  (absent on `scan`). `limits` = `{ maxCallersPerSymbol, bfsDepth }`; `bfsDepth` is `BFS_DEPTH` (2) on
+  the index and 1 on the scan.
+- Index quality, `degraded` + `reason`: `full` -> not degraded; `partial` -> index data with
+  `degraded: true, reason: 'index_partial'` (a soft-budget partial has no graph, ranks or facts, so
+  callers may be empty); `failed` -> scan + `index_failed`; `degraded` state -> scan + its
+  `degradedReason` (else `no_data`); no state row -> scan + `no_data`; `REPO_INTEL_ENABLED=false` ->
+  scan + `flag_off`. (`getIndexState` still treats `partial` as not degraded; another UI relies on it.)
+- `factsByFile` (endpoints + cron jobs of each reached file) is filled on **both** paths; on the scan
+  `extractEndpoints` and `extractCrons` run over the caller files. `importersByFile` (reverse
+  `file_edges`, file -> files that import it) covers hops 2..`BFS_DEPTH` and is index-only; endpoints
+  and cron jobs are attributed per symbol from its callers' files plus those importers.
+- An empty `changedFiles` list reads only the index state and returns an empty result with the right
+  `degraded`, `indexedSha` and `limits`.
 
 ## Routes
 

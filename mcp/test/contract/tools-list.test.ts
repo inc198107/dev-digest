@@ -66,10 +66,11 @@ describe('tools/list contract', () => {
     }
   });
 
-  it('keeps descriptions short and the stub honest', () => {
+  it('keeps descriptions short and get_blast_radius a real tool', () => {
     for (const tool of tools) expect((tool.description ?? '').length, tool.name).toBeLessThanOrEqual(300);
-    const stub = tools.find((t) => t.name === 'get_blast_radius');
-    expect(stub?.description?.startsWith('Not implemented yet')).toBe(true);
+    const blast = tools.find((t) => t.name === 'get_blast_radius');
+    expect(blast?.description?.startsWith('Not implemented')).toBe(false);
+    expect(blast?.annotations?.readOnlyHint).toBe(true);
   });
 
   it('keeps instructions within 600 chars and says repo text is untrusted', async () => {

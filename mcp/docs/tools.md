@@ -141,9 +141,44 @@ to extract them (the Conventions page of the UI); the tool never starts extracti
 
 ## `get_blast_radius`
 
-A registered stub. It makes no API request and always returns error `not_implemented`
-("get_blast_radius is not implemented yet. Planned milestone: M4 Blast Radius ...") with the next
-step "Use get_findings for review results."
+What a PR can break: the symbols declared in its changed files, their callers, and the HTTP
+endpoints and cron jobs that depend on them. Arguments `repo` (1..200 characters) and `pr`
+(integer 1..1000000). Flow: resolve the PR (one sync when it is missing), `GET /pulls/:id` to fill its
+files, then `GET /pulls/:id/blast` (the same route the PR page uses; 60 per minute). Unknown PR gives
+`pr_not_found`; HTTP 429 gives `rate_limited` ("blast radius reads are limited to 60 per minute").
+
+Headline: `Blast radius of acme/api PR #12: 2 changed symbols · 3 callers · 3 endpoints · 0 cron/jobs.`
+(singular for 1; a tail is added for no symbols, no callers, or an incomplete index: partial, failed,
+flag off, too large, no data). Data (`symbols` are in the server's order and are never re-sorted):
+
+```json
+{
+  "index": { "degraded": false, "reason": null, "indexed_sha": "a1b2c3d..." },
+  "totals": { "symbols": 2, "callers": 3, "endpoints": 3, "crons": 0 },
+  "limits": { "max_callers_per_symbol": 20, "bfs_depth": 2 },
+  "symbols": [
+    {
+      "symbol": "rowsToSettings",
+      "file": "src/settings/helpers.ts",
+      "callers_total": 2,
+      "callers": ["src/settings/routes.ts:34 getSettings", "src/settings/feature-models.ts:45 listModels"],
+      "endpoints": ["GET /settings"],
+      "crons": []
+    }
+  ],
+  "no_callers": ["unusedHelper (src/settings/helpers.ts)"],
+  "has_more": false
+}
+```
+
+- `callers` are `path:line name`, at most `limits.max_callers_per_symbol` per symbol; `callers_total`
+  is the count before that cap. `endpoints` and `crons` cover the callers' files plus the files that
+  import them within `limits.bfs_depth` hops.
+- `no_callers` lists changed symbols without callers as `name (file)`.
+- `truncated_by_budget: true` appears (with `has_more`) when the lists were cut by the character budget;
+  the first symbol is always kept.
+- `Next:` points to the Resync button in the UI for `index_partial`, `no_data` and `index_failed`, to
+  `REPO_INTEL_ENABLED` for `flag_off`, otherwise to the PR Overview link.
 
 ## Budgets
 
@@ -168,7 +203,7 @@ Every error is `Error (<code>): <message> Next: <step>`.
 | `api_unreachable` | the API does not answer at `DEVDIGEST_API_URL`; start it with `./scripts/dev.sh` |
 | `request_timeout` | the API did not answer within the per-request timeout (reads 15 s; `GET /repos/:id/pulls` and `GET /pulls/:id` 60 s; `POST /pulls/:id/review` 30 s) |
 | `request_cancelled` | the client aborted the call |
-| `rate_limited` | HTTP 429 (review starts are limited to 10 per minute) |
+| `rate_limited` | HTTP 429 (review starts are limited to 10 per minute; blast radius reads to 60 per minute) |
 | `api_error` | another HTTP error; includes the status and at most 200 characters of the API message |
 | `bad_response` | the API answered with a body this server does not understand |
 | `repo_not_connected` | the repo is not connected; add it in the UI at `DEVDIGEST_WEB_URL` |
@@ -179,7 +214,6 @@ Every error is `Error (<code>): <message> Next: <step>`.
 | `run_failed` / `run_cancelled` | the review run ended with an error / was cancelled |
 | `no_review` | the PR has no finished review (for that agent) |
 | `invalid_arguments` | `get_findings` arguments that the input schema cannot express |
-| `not_implemented` | `get_blast_radius` |
 
 Input-schema violations (wrong type, out of range) are rejected by the SDK before the handler runs
 and also come back as `isError: true`.

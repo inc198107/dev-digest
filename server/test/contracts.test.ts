@@ -19,7 +19,29 @@ import {
   Settings,
   Repo,
   PrDetail,
+  PrBrief,
 } from '@devdigest/shared';
+
+/** Valid blast radius fixture matching the extended contract. */
+const blast = {
+  changed_symbols: [{ name: 'rateLimit', file: 'a.ts', kind: 'function' }],
+  downstream: [
+    {
+      symbol: 'rateLimit',
+      file: 'a.ts',
+      callers: [{ name: 'publicRouter', file: 'b.ts', line: 23 }],
+      total_callers: 1,
+      endpoints_affected: ['GET /x'],
+      crons_affected: ['c'],
+    },
+  ],
+  summary: 's',
+  totals: { symbols: 1, callers: 1, endpoints: 1, crons: 1 },
+  degraded: false,
+  reason: null,
+  indexed_sha: 'abc123',
+  limits: { max_callers_per_symbol: 20, bfs_depth: 2 },
+};
 
 /**
  * Contract tests — parse/round-trip the fixtures from data.jsx/data2.jsx
@@ -73,20 +95,7 @@ describe('AI contracts parse fixtures', () => {
     expect(() =>
       Intent.parse({ intent: 'x', in_scope: ['a'], out_of_scope: ['b'] }),
     ).not.toThrow();
-    expect(() =>
-      BlastRadius.parse({
-        changed_symbols: [{ name: 'rateLimit', file: 'a.ts', kind: 'function' }],
-        downstream: [
-          {
-            symbol: 'rateLimit',
-            callers: [{ name: 'publicRouter', file: 'b.ts', line: 23 }],
-            endpoints_affected: ['GET /x'],
-            crons_affected: ['c'],
-          },
-        ],
-        summary: 's',
-      }),
-    ).not.toThrow();
+    expect(() => BlastRadius.parse(blast)).not.toThrow();
     expect(() =>
       Risks.parse({
         risks: [{ kind: 'security', title: 't', explanation: 'e', severity: 'high', file_refs: [] }],
@@ -104,6 +113,26 @@ describe('AI contracts parse fixtures', () => {
             notes: 'n',
           },
         ],
+      }),
+    ).not.toThrow();
+  });
+
+  it('BlastRadius extended fields', () => {
+    const { totals: _totals, ...withoutTotals } = blast;
+    expect(BlastRadius.safeParse(withoutTotals).success).toBe(false);
+    expect(BlastRadius.safeParse({ ...blast, reason: 'bogus' }).success).toBe(false);
+    expect(BlastRadius.safeParse({ ...blast, indexed_sha: null }).success).toBe(true);
+    expect(BlastRadius.safeParse({ ...blast, degraded: true, reason: 'no_data' }).success).toBe(true);
+    expect(BlastRadius.safeParse({ ...blast, reason: null }).success).toBe(true);
+  });
+
+  it('PrBrief composes the extended blast', () => {
+    expect(() =>
+      PrBrief.parse({
+        intent: { intent: 'x', in_scope: [], out_of_scope: [] },
+        blast,
+        risks: { risks: [] },
+        history: { history: [] },
       }),
     ).not.toThrow();
   });

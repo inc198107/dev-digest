@@ -1,7 +1,10 @@
-# Agent set (L03 lab)
+# Agent set (L03 and L05 labs)
 
-Five project subagents that split a feature into separate roles: research, planning, implementation
-and independent verification. The plan file is the contract between them, and the reviewers check the
+Six project subagents that split a feature into separate roles: specification ("what and why",
+spec-creator), research, planning ("how and in what order", implementation-planner), implementation
+and independent verification. The approved spec with stable AC ids says what to build, every plan
+task names the ACs it satisfies, and plan-verifier closes the loop with an AC → task → test → commit
+matrix. The plan file is the contract between the agents that build it, and the reviewers check the
 code against it in a fresh context instead of trusting the implementer's own report. This README is a
 map; the behaviour lives in each agent file.
 
@@ -9,12 +12,12 @@ map; the behaviour lives in each agent file.
 
 | Agent | Role | Model | Tools / permissions | Input | Output |
 |---|---|---|---|---|---|
-| [spec-creator](spec-creator.md) | Turns a feature request and the design (`docs/design/`) into ONE feature spec with EARS acceptance criteria, in two phases | opus | `Read, Glob, Grep, Write, Edit, WebFetch` (caller-supplied design links only), read-only MCP `get_conventions`; writes only `*.md` in `specs/` and `<module>/specs/` and edits only `Status: draft` specs, by instruction (no hook, the user's choice) | phase 1: feature request (+ design artboard ids); phase 2: the user's answers | phase 1: questions by six categories, design gaps, UX proposals; phase 2: `<specs folder>/<Spec ID>-<slug>.md` (draft) |
+| [spec-creator](spec-creator.md) | Turns a feature request and the design (`docs/design/`) into ONE feature spec with stable EARS acceptance criteria (ANALYZE → WRITE, REVISE for feedback or the planner's spec issues) | opus | `Read, Glob, Grep, Write, Edit, WebFetch` (caller-supplied design links only), read-only MCP `list_agents`, `get_conventions`, `get_blast_radius`, `get_findings`; writes only the one spec file of the run in `specs/` or `<module>/specs/` and follows the spec lifecycle, by instruction (no hook, the user's choice) | ANALYZE: feature request (+ design artboard ids); WRITE: the user's answers; REVISE: feedback or Spec issues | ANALYZE: questions (blocking / non-blocking) by six categories, design gaps, UX proposals; WRITE: `<specs folder>/<Spec ID>-<slug>.md` (draft); statuses `AWAITING-ANSWERS`, `SPEC-WRITTEN`, `REVISED`, `DUPLICATE`, `NEEDS-SPLIT` |
 | [researcher](researcher.md) | Answers one question with cited evidence | sonnet | `Read, Glob, Grep, WebSearch, WebFetch`; read-only enforced by the allowlist (no Bash) | a concrete question | cited report with a "not found" list |
-| [implementation-planner](implementation-planner.md) | Reviews existing requirements (questions, recommendations, single- vs multi-agent mode), then writes the implementation plan for implementers; never executes it (no code, no implementer/reviewer runs, no test runs) and never writes or plans specs | opus | `Read, Glob, Grep, Bash, Agent, Write`; `PreToolUse` hooks: Write only to `docs/plans/*.md` and delegation only to `researcher`/`Explore` (`hooks/planner-guard.mjs`), read-only Bash without pnpm/npm runs (`hooks/read-only-bash.mjs --plan-only`); preloads `onion-architecture`, `frontend-ui-architecture` | spec path or explicit requirement list, research report, the user's answers | pass 1: requirements review; pass 2: `docs/plans/<feature>.md` |
+| [implementation-planner](implementation-planner.md) | Checks that an approved spec is plan-ready (no requirement clarification: spec issues go back to spec-creator), asks only "how" (recommendations, single- vs multi-agent mode), then writes the implementation plan where every task names the AC ids it satisfies; never executes it (no code, no implementer/reviewer runs, no test runs) and never writes or plans specs | opus | `Read, Glob, Grep, Bash, Agent, Write`; `PreToolUse` hooks: Write only to `docs/plans/*.md` and delegation only to `researcher`/`Explore` (`hooks/planner-guard.mjs`), read-only Bash without pnpm/npm runs (`hooks/read-only-bash.mjs --plan-only`); preloads `onion-architecture`, `frontend-ui-architecture` | approved spec path or explicit acceptance-criteria list, research report, the user's answers | pass 1: readiness report (`AWAITING-ANSWERS`, `NEEDS-SPEC-REVISION`, `NEEDS-SPEC`); pass 2: `docs/plans/<feature>.md` (`PLAN-READY`) |
 | [implementer](implementer.md) | Implements ONE task inside its owned paths | sonnet | `Read, Glob, Grep, Edit, Write, Bash, Skill`; write access; preloads the two architecture skills | one task of the plan | code + report (files, checks, acceptance) |
 | [architecture-reviewer](architecture-reviewer.md) | Audits the diff against documented architecture | sonnet | `Read, Glob, Grep` only; read-only enforced by the allowlist; preloads the two architecture skills | changed-file list | findings + PASS/FAIL |
-| [plan-verifier](plan-verifier.md) | Traceability matrix requirement -> evidence | sonnet | `Read, Glob, Grep, Bash`; read-only enforced by a PreToolUse hook (`hooks/read-only-bash.mjs`) with a command allowlist | plan/spec + changed-file list | matrix PASS/PARTIAL/MISSING + gaps |
+| [plan-verifier](plan-verifier.md) | Traceability matrix requirement -> evidence, plus AC -> task -> test -> commit with the rows open before merge (final step of the pipeline) | sonnet | `Read, Glob, Grep, Bash`; read-only enforced by a PreToolUse hook (`hooks/read-only-bash.mjs`) with a command allowlist | plan/spec + changed-file list | matrix PASS/PARTIAL/MISSING + gaps |
 
 ## Pipeline
 
@@ -23,15 +26,18 @@ flowchart TD
     SC1["spec-creator phase 1<br/>questions, design gaps, UX proposals"] --> SQ["user: answers"]
     SQ --> SC2["spec-creator phase 2<br/>draft spec"]
     SC2 --> SA2["user sets Status: approved"]
-    SA2 --> S["spec in specs/ or requirement list<br/>(written outside the planner)"]
-    S --> P1["implementation-planner<br/>pass 1: requirements review"]
+    SA2 --> S["approved spec with AC ids<br/>(written outside the planner)"]
+    S --> P1["implementation-planner<br/>pass 1: plan-readiness + how"]
     R["researcher (optional)"] --> P1
-    P1 --> Q["user: answers, accepted recommendations,<br/>single-agent or multi-agent"]
-    Q --> P2["implementation-planner<br/>pass 2: plan"]
+    P1 -->|NEEDS-SPEC-REVISION| SC3["spec-creator REVISE<br/>spec issues → user"]
+    SC3 --> SA2
+    P1 -->|AWAITING-ANSWERS| Q["user: accepted recommendations,<br/>single-agent or multi-agent"]
+    Q --> P2["implementation-planner<br/>pass 2: plan, every task Satisfies AC-…"]
     P2 --> F["docs/plans/feature.md<br/>Status: draft"]
     F --> PA["user approves the plan<br/>(the planner stops here)"]
-    PA -->|multi-agent| I["implementer x N<br/>one task each, parallel waves"]
-    PA -->|single-agent| SA["implementer x 1<br/>whole plan as one slice, in order"]
+    PA --> RUN["/run-plan (manual, main session)"]
+    RUN -->|multi-agent| I["implementer x N<br/>one task each, parallel waves"]
+    RUN -->|single-agent| SA["implementer x 1<br/>whole plan as one slice, in order"]
     I --> AR["architecture-reviewer"]
     I --> PV["plan-verifier"]
     SA --> AR
@@ -40,7 +46,8 @@ flowchart TD
     PV --> U
     U --> FIX["one fix round"]
     FIX --> RR["re-review"]
-    RR --> G["/pr-self-review gate (user)"]
+    RR --> WR["/workflow-retro (manual, optional)<br/>row in docs/retros/ledger.md"]
+    WR --> G["/pr-self-review gate (user)"]
     G --> PUSH["push / PR"]
 ```
 
@@ -52,9 +59,12 @@ flowchart TD
   2. The main session asks the user the report's Questions and UX proposals unchanged (at most 4 per dialog, recommended option first) and never answers them itself.
   3. `SendMessage` to the same agent with `Phase: WRITE` and the answers → one draft spec. If the agent is gone, start a new one with `Phase: WRITE`, the phase 1 report and the answers.
   4. The user reviews; changes go back as `Phase: REVISE`; only the user sets `Status: approved`. The approved spec is the input of implementation-planner.
-- implementation-planner runs in two passes. Pass 1 returns a requirements review with questions, recommendations and the single-agent vs multi-agent question; the main session relays them to the user unchanged, never answers them itself, and resumes the same agent with the answers via SendMessage. Pass 2 writes the plan (`Status: draft`) and stops with `PLAN-READY`: it never executes the plan. After the user approves it, the main session dispatches implementers. Without a spec or a concrete requirement list it stops with `NEEDS-SPEC`; specs are written outside it.
+  Every spec-creator reply ends with a status: `AWAITING-ANSWERS` (relay the questions; blocking ones must be answered before WRITE), `SPEC-WRITTEN`, `REVISED`, `DUPLICATE` (an existing spec covers it) or `NEEDS-SPLIT`.
+- implementation-planner runs in two passes and does not clarify requirements. Pass 1 checks that the spec is plan-ready (approved, no open `[NEEDS CLARIFICATION]`, stable AC ids, feasible). If not, it stops with `NEEDS-SPEC-REVISION` and a list of Spec issues: the main session sends them to spec-creator (`Phase: REVISE`), whose questions go to the user. If it is ready, pass 1 returns only "how" recommendations and the single-agent vs multi-agent question; the main session relays them to the user unchanged, never answers them itself, and resumes the same agent with the answers via SendMessage. Pass 2 writes the plan (`Status: draft`) and stops with `PLAN-READY`: it never executes the plan. After the user approves it, the main session dispatches implementers. Without a spec or a concrete requirement list it stops with `NEEDS-SPEC`; specs are written outside it.
 - Implementers get exactly one task from the plan (multi-agent) or the plan's single slice (single-agent), with owned paths, skills and acceptance; never two tasks in one multi-agent run, and never overlapping owned paths in parallel.
-- Reviewers get the list of changed files (and the plan path for plan-verifier), not the implementer's summary.
+- Reviewers get the list of changed files (and the spec and plan paths for plan-verifier), not the implementer's summary.
+- `/run-plan plan:<path> [approve]` (skill, manual only) executes an approved plan: implementer waves or the single slice, then architecture-reviewer ‖ plan-verifier, the findings shown to the user, one fix round and one re-review. It never pushes.
+- `/workflow-retro` (skill, manual only) reviews a finished run: tokens, cache hit, tool calls, parallelism including nested agents, concrete recommendations, one row in `docs/retros/ledger.md`.
 - Run at most 5 subagents at once; launch larger fan-outs in waves.
 - Definitions are loaded at session start: a new or edited agent may not be visible until a new session (observed on 2026-11-29).
 
@@ -81,6 +91,6 @@ Sources: S1 "Subagents" https://code.claude.com/docs/en/sub-agents; S2 "Best pra
 - Claude Code has no path-scoped Write, so implementation-planner's "write only `docs/plans/*.md`" (and with it "never touch specs") is enforced by its `PreToolUse` hook `hooks/planner-guard.mjs`, which also limits delegation to `researcher`/`Explore` (so it cannot start implementers or reviewers); its Bash goes through `hooks/read-only-bash.mjs --plan-only`, which also blocks pnpm/npm test and typecheck runs. Hooks in agent frontmatter apply only when it runs as a subagent.
 - researcher and architecture-reviewer are read-only by tool allowlist; plan-verifier is read-only through its `PreToolUse` hook (`hooks/read-only-bash.mjs`, command allowlist). The hooks are conservative string and path checks, not a sandbox.
 - A subagent cannot ask the user anything itself: implementation-planner's and spec-creator's questions reach the user only if the main session relays them.
-- spec-creator's write limits (only `*.md` in the five spec folders, edit only `Status: draft`) are prompt-level by the user's choice; no hook enforces them.
+- spec-creator's write limits (only the run's one `*.md` file in the five spec folders; the lifecycle: `draft` edited freely, `approved` only on the user's explicit request and back to `draft`, `implemented` never) are prompt-level by the user's choice; no hook enforces them.
 - Implementers' owned-path boundaries are also prompt-level; overlap is prevented by how the plan is cut.
 - The model values are defaults in frontmatter; actual runs may use a different model chosen by the user.

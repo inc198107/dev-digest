@@ -88,7 +88,9 @@ node .claude/skills/pr-self-review/scripts/install-hooks.mjs    # once per clone
 - You write tests or touch CI → `TESTING.md`
 - You start a feature → its spec in `specs/` (cross-module) or `<module>/specs/`;
   if none exists, run the `spec-creator` agent first (two phases, see `.claude/agents/README.md`);
-  it follows `specs/_TEMPLATE.md` and reads the design in `docs/design/README.md`
+  it follows `specs/_TEMPLATE.md` and reads the design in `docs/design/README.md`. Then
+  `implementation-planner` (plan, every task cites AC ids) → the user approves → `/run-plan`
+  (implementers, reviewers, plan-verifier) → optional `/workflow-retro`
 
 ## After you finish
 - Run the `engineering-insights` skill (`/engineering-insights`) to record lessons in the

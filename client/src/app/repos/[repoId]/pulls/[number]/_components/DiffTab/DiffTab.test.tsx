@@ -1,10 +1,11 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, PrFile, ReviewRecord, SmartDiffResponse } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
 import shellMessages from "../../../../../../../../messages/en/shell.json";
+import briefMessages from "../../../../../../../../messages/en/brief.json";
 
 const state: { reviews: ReviewRecord[]; smart: SmartDiffResponse | undefined } = {
   reviews: [],
@@ -69,10 +70,13 @@ function reviewWith(findings: FindingRecord[]): ReviewRecord {
 }
 
 /** Mounts the tab with intl messages for the tab and the viewer. */
-function mount() {
+function mount(target: { file: string; line: number | null } | null = null) {
   render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages, shell: shellMessages }}>
-      <DiffTab prId="pr1" filesCount={5} files={files} />
+    <NextIntlClientProvider
+      locale="en"
+      messages={{ prReview: messages, shell: shellMessages, brief: briefMessages }}
+    >
+      <DiffTab prId="pr1" filesCount={5} files={files} target={target} />
     </NextIntlClientProvider>,
   );
 }
@@ -120,6 +124,35 @@ describe("DiffTab", () => {
       .map((m) => m[1])
       .filter((p, i, a) => a.indexOf(p) === i);
     expect(rendered).toEqual([...paths].reverse());
+  });
+
+  it("opens the collapsed docs group and card for a target file", () => {
+    state.smart = smart;
+    Element.prototype.scrollIntoView = vi.fn();
+    mount({ file: "README.md", line: 1 });
+    expect(screen.getByText("README.md")).toBeInTheDocument();
+    const header = screen.getByText("README.md").closest('[role="button"]')!;
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(within(header.parentElement!).getByText("x")).toBeInTheDocument();
+    expect(screen.queryByText("pnpm-lock.yaml")).not.toBeInTheDocument();
+    expect(screen.queryByText(/not in this PR/)).not.toBeInTheDocument();
+  });
+
+  it("opens the target card in Original order too", async () => {
+    state.smart = smart;
+    Element.prototype.scrollIntoView = vi.fn();
+    const user = userEvent.setup();
+    mount({ file: "pnpm-lock.yaml", line: null });
+    await user.click(screen.getByRole("button", { name: "Original order" }));
+    const header = screen.getByText("pnpm-lock.yaml").closest('[role="button"]')!;
+    expect(header).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("shows a message above the list for a file outside the diff", () => {
+    state.smart = smart;
+    mount({ file: "nope/missing.ts", line: 4 });
+    expect(screen.getByText("File not in this PR's diff")).toBeInTheDocument();
+    expect(screen.getByText("src/core.ts")).toBeInTheDocument();
   });
 
   it("shows the empty-state note when there is no review", () => {

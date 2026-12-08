@@ -57,6 +57,21 @@ describe("PRRow — Cost cell", () => {
   });
 });
 
+describe("PRRow — title link", () => {
+  it("exposes the title as a link to the PR; a row click navigates once, a link click does not", () => {
+    push.mockClear();
+    renderRow(pr({}));
+    const link = screen.getByRole("link", { name: "Add rate limiting to public API endpoints" });
+    expect(link).toHaveAttribute("href", "/repos/repo-1/pulls/482");
+    fireEvent.click(screen.getByText("marisa.koch"));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith("/repos/repo-1/pulls/482");
+    push.mockClear();
+    fireEvent.click(link);
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
 describe("PRRow — Findings cell", () => {
   it("shows the latest batch's severity icons; clicking them opens the popover, not the PR", () => {
     push.mockClear();

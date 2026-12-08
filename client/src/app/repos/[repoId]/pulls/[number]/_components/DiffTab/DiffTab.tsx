@@ -18,6 +18,7 @@ import {
 } from "@/lib/hooks/reviews";
 import { notify } from "@/lib/toast";
 import type { PrFile, SmartDiffRole } from "@devdigest/shared";
+import type { DiffTarget } from "../../_lib/diff-target";
 import { FindingCard } from "../FindingCard";
 import { RoleGroupHeader } from "../RoleGroupHeader";
 import { COLLAPSED_ROLES, ROLE_LABEL_KEY } from "./constants";
@@ -30,10 +31,13 @@ interface DiffTabProps {
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** Deep-link target from the page URL (`?file=&line=`). */
+  target?: DiffTarget | null;
 }
 
-export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, canComment, target = null }: DiffTabProps) {
   const t = useTranslations("prReview");
+  const tb = useTranslations("brief");
   const { data: comments } = usePrComments(prId);
   const { data: reviews } = usePrReviews(prId);
   const { data: smart } = useSmartDiff(prId);
@@ -92,6 +96,16 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
 
   const byPath = new Map(files.map((f) => [f.path, f]));
   const showSmart = smartOrder && !!smart;
+  const targetFile = target?.file ?? null;
+  const targetInDiff = targetFile != null && byPath.has(targetFile);
+  const targetRole = targetInDiff
+    ? smart?.groups.find((g) => g.files.some((f) => f.path === targetFile))?.role
+    : undefined;
+
+  /** Opens the group holding the target file; the user can collapse it again afterwards. */
+  React.useEffect(() => {
+    if (targetRole) setClosed((c) => ({ ...c, [targetRole]: false }));
+  }, [targetFile, targetRole]);
 
   return (
     <section>
@@ -121,6 +135,11 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
         {showSmart ? t("smartDiff.groupedByRole") : t("smartDiff.filesChanged")} · {t("smartDiff.filesCount", { count: filesCount })}
       </SectionLabel>
       {!hasReview && <p style={s.note}>{t("smartDiff.noReviewYet")}</p>}
+      {target && !targetInDiff && (
+        <p role="status" style={s.note}>
+          {tb("fileNotInDiff")}
+        </p>
+      )}
       {showSmart ? (
         <div style={s.groups}>
           {smart.groups.map((g) => {
@@ -143,6 +162,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
                       commenting={commenting}
                       annotations={annotations}
                       defaultOpen={collapsedRole ? () => false : undefined}
+                      target={target}
                     />
                   </div>
                 )}
@@ -151,7 +171,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
           })}
         </div>
       ) : (
-        <DiffViewer files={files} commenting={commenting} annotations={annotations} />
+        <DiffViewer files={files} commenting={commenting} annotations={annotations} target={target} />
       )}
     </section>
   );

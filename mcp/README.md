@@ -1,6 +1,6 @@
 # DevDigest MCP server
 
-Local stdio MCP server `devdigest` that gives Claude Code five tools over DevDigest review data.
+Local stdio MCP server `devdigest` that gives Claude Code six tools over DevDigest review data.
 It is a thin client over the running DevDigest API (default `http://localhost:3001`): it holds no
 state, no secrets and no review logic. Spec: [`../specs/devdigest-mcp.md`](../specs/devdigest-mcp.md).
 Tool contracts and examples: [`docs/tools.md`](docs/tools.md). SDK spike evidence:
@@ -54,6 +54,7 @@ Names have no prefix; Claude Code shows them as `mcp__devdigest__<tool>`. Detail
 | `get_findings` | Findings of a finished review, by `run_id` or by `repo` + `pr` (+ `agent`) | yes |
 | `get_conventions` | Extracted conventions of a connected repo (accepted by default) | yes |
 | `get_blast_radius` | What a PR can break: changed symbols, their callers (`file:line`), endpoints and cron jobs, from `GET /pulls/:id/blast` | yes |
+| `get_pr_brief` | The stored PR Brief: summary, risk areas, review focus (`file:line`), missing inputs, outdated flag, from `GET /pulls/:id/brief`; never generates one | yes |
 
 Typical flow: `list_agents` -> `run_agent_on_pr(repo, pr, agent)` -> `get_findings(run_id)` for
 more detail or further pages. The server `instructions` tell the model the same.
@@ -85,6 +86,17 @@ more detail or further pages. The server `instructions` tell the model the same.
    `<untrusted>` JSON block (`index`, `totals`, `limits`, `symbols`, `no_callers`, `has_more`) in the
    server's order, and a `Next:` line (Resync in the UI for an incomplete index, otherwise the Overview
    link). Details in [`docs/tools.md`](docs/tools.md#get_blast_radius).
+
+### `get_pr_brief` flow
+
+1. `GET /pulls/lookup` only: no PR sync and no `GET /pulls/:id`, so a PR that is not imported gives
+   `pr_not_found` and the tool needs no GitHub token.
+2. `GET /pulls/:id/brief` (global limit 120/min): the stored brief or null, plus whether a generation
+   is running. 404 gives `pr_not_found`; 429 gives `rate_limited`. No `POST` is ever sent.
+3. Answer: a trusted headline (counts, "outdated" when stale, "being generated" while generating), one
+   `<untrusted>` JSON block with every brief field (the blast snapshot reduced to `summary`, `degraded`,
+   `reason`), and a `Next:` line (`get_blast_radius` for the full map; with no brief, the Overview URL).
+   No brief is not an error. Details in [`docs/tools.md`](docs/tools.md#get_pr_brief).
 
 ## Responses and errors
 
@@ -125,7 +137,7 @@ src/domain/          pure rules: findings payload, untrusted marker, messages, s
 src/application/     scenarios against ports: api-errors, resolvers, run-waiter, tool definition
 src/infrastructure/  http-api (fetch client with per-request timeouts), api-views
 src/presentation/    MCP server wiring (@modelcontextprotocol/server), instructions, result shape
-src/tools/           the five tools
+src/tools/           the six tools
 src/config.ts        env parsing (loadConfig); main.ts is the only reader of process.env
 test/                hermetic unit + contract tests (fake fetch, fake clock, in-memory MCP client)
 ```

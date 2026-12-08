@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import type { Agent, BlastRadius, ConventionList, FindingRecord, PullLookupResult, Repo, ReviewRecord, RunDetail } from '@devdigest/shared';
+import type { Agent, BlastRadius, PrBriefState,ConventionList, FindingRecord, PullLookupResult, Repo, ReviewRecord, RunDetail } from '@devdigest/shared';
 import type {
   ActiveRunView,
   AgentView,
   BlastRadiusView,
   ConventionListView,
   FindingView,
+  PrBriefStateView,
   PullLookupView,
   RepoView,
   ReviewView,
@@ -142,7 +143,62 @@ export const BlastRadiusViewSchema: z.ZodType<BlastRadiusView> = z.object({
   limits: z.object({ max_callers_per_symbol: z.number(), bfs_depth: z.number() }),
 });
 
-/** Error envelope `{ error: { code, message, details? } }`; every field tolerated as missing. */
+export const PrBriefStateViewSchema: z.ZodType<PrBriefStateView> = z.object({
+  brief: z
+    .object({
+      pr_id: z.string(),
+      head_sha: z.string(),
+      stale: z.boolean(),
+      generated_at: z.string(),
+      model: z.string(),
+      tokens_in: z.number(),
+      tokens_out: z.number(),
+      cost_usd: z.number().nullable(),
+      missing: z.array(z.string()),
+      dropped: z.object({ risks: z.number(), review_focus: z.number() }),
+      brief: z.object({
+        summary: z.string(),
+        intent: z
+          .object({ intent: z.string(), in_scope: z.array(z.string()), out_of_scope: z.array(z.string()) })
+          .nullable(),
+        blast: z
+          .object({
+            summary: z.string(),
+            degraded: z.boolean(),
+            reason: z.enum(['flag_off', 'index_failed', 'index_partial', 'repo_too_large', 'no_data']).nullable(),
+          })
+          .nullable(),
+        risks: z.object({
+          risks: z.array(
+            z.object({
+              kind: z.string(),
+              title: z.string(),
+              explanation: z.string(),
+              severity: z.enum(['high', 'medium', 'low']),
+              file_refs: z.array(z.string()),
+            }),
+          ),
+        }),
+        review_focus: z.array(z.object({ file: z.string(), line: z.number(), reason: z.string() })),
+        history: z.object({
+          history: z.array(
+            z.object({
+              pr_number: z.number(),
+              title: z.string(),
+              merged_at: z.string(),
+              author: z.string(),
+              files_overlap: z.array(z.string()),
+              notes: z.string(),
+            }),
+          ),
+        }),
+      }),
+    })
+    .nullable(),
+  generating: z.boolean(),
+});
+
+/** Error envelope`{ error: { code, message, details? } }`; every field tolerated as missing. */
 export const ErrorEnvelopeSchema = z.object({
   error: z
     .object({
@@ -172,4 +228,5 @@ export type SharedParityChecks = [
   Assert<Fits<RunDetail, RunView>>,
   Assert<Fits<ConventionList, ConventionListView>>,
   Assert<Fits<BlastRadius, BlastRadiusView>>,
+  Assert<Fits<PrBriefState, PrBriefStateView>>,
 ];

@@ -111,6 +111,9 @@ class FakeDirectory implements ContextDirectory {
   async agentIds() {
     return [...this.agents];
   }
+  async enabledAgentIds() {
+    return [...this.agents];
+  }
 }
 
 let reader: FakeReader;

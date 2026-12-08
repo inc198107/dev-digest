@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { agent, blast, convention, maxedReview, pull, repo } from '../fixtures/api-responses.js';
+import { agent, blast, briefRecord, briefState, convention, maxedReview, pull, repo } from '../fixtures/api-responses.js';
 import { connect, type Harness } from './harness.js';
 
 let h: Harness;
@@ -81,6 +81,46 @@ describe('response budgets (text the model sees)', () => {
     expect(r.text.length).toBeLessThanOrEqual(21_000);
     expect(r.structured?.['has_more']).toBe(true);
     expect(r.structured?.['truncated_by_budget']).toBe(true);
+  });
+
+  it('get_pr_brief on a huge brief stays within 21000 chars, keeps every field and flags the cut', async () => {
+    const long = (n: number, c: string) => c.repeat(n);
+    const base = briefRecord();
+    h.api.briefState = briefState({
+      brief: briefRecord({
+        stale: true,
+        missing: Array.from({ length: 30 }, (_, i) => `note ${i} ${long(500, 'm')}`),
+        brief: {
+          summary: long(30_000, 's'),
+          intent: { intent: long(5_000, 'i'), in_scope: Array.from({ length: 30 }, () => long(400, 'a')), out_of_scope: [long(400, 'o')] },
+          blast: { summary: long(5_000, 'b'), degraded: true, reason: 'index_partial' },
+          risks: {
+            risks: Array.from({ length: 6 }, (_, i) => ({
+              kind: 'security',
+              title: `R${i} ${long(300, 't')}`,
+              explanation: long(4_000, 'e'),
+              severity: 'high' as const,
+              file_refs: Array.from({ length: 10 }, (_, j) => `src/${j}/${long(150, 'p')}`),
+            })),
+          },
+          review_focus: Array.from({ length: 8 }, (_, i) => ({ file: `src/${i}/${long(150, 'f')}`, line: i + 1, reason: long(3_000, 'r') })),
+          history: { history: [] },
+        },
+      }),
+      generating: true,
+    });
+    const r = await call('get_pr_brief', { repo: 'acme/payments-api', pr: 482 });
+    process.stderr.write(`[budget] get_pr_brief huge: ${r.text.length} chars\n`);
+    expect(r.isError).toBe(false);
+    expect(r.blocks).toBe(1);
+    expect(r.text.length).toBeLessThanOrEqual(21_000);
+    const s = r.structured as Record<string, any>;
+    expect(s['truncated_by_budget']).toBe(true);
+    expect(Object.keys(s['brief']).sort()).toEqual(
+      ['blast', 'cost_usd', 'dropped', 'generated_at', 'head_sha', 'history', 'intent', 'missing', 'model', 'pr_id', 'review_focus', 'risks', 'stale', 'summary', 'tokens_in', 'tokens_out'].sort(),
+    );
+    expect(s['brief']['blast']).toEqual({ summary: expect.any(String), degraded: true, reason: 'index_partial' });
+    expect(base.brief.risks.risks.length).toBe(2);
   });
 
   it('list_agents on 8 agents with long descriptions stays within 6500 chars and never leaks a prompt', async () => {

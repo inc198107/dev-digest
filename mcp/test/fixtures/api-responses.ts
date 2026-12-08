@@ -4,6 +4,8 @@ import type {
   BlastRadiusView,
   ConventionView,
   FindingView,
+  PrBriefRecordView,
+  PrBriefStateView,
   PullLookupView,
   RepoView,
   ReviewView,
@@ -171,4 +173,63 @@ export function maxedReview(count = 20): ReviewView {
     }),
   );
   return review({ summary: 'S'.repeat(400), findings });
+}
+
+/**
+ * A stored brief record with two risks, two review focus items, an intent snapshot and a reduced
+ * blast snapshot.
+ * @param over Overrides of the record fields.
+ * @returns the record
+ */
+export function briefRecord(over: Partial<PrBriefRecordView> = {}): PrBriefRecordView {
+  return {
+    pr_id: 'pr-482',
+    head_sha: 'abc1234',
+    stale: false,
+    generated_at: '2026-12-01T10:00:00.000Z',
+    model: 'deepseek/deepseek-v4-flash',
+    tokens_in: 5200,
+    tokens_out: 640,
+    cost_usd: 0.0012,
+    missing: ['Blast radius callers: 0 of 3 sent (8,000-token budget)'],
+    dropped: { risks: 1, review_focus: 0 },
+    brief: {
+      summary: 'Adds idempotency keys to the charge endpoint so retries do not double charge.',
+      intent: { intent: 'Make charges idempotent', in_scope: ['charge endpoint'], out_of_scope: ['refunds'] },
+      blast: { summary: '3 changed symbols · 3 callers', degraded: false, reason: null },
+      risks: {
+        risks: [
+          {
+            kind: 'db_migration',
+            title: 'New unique index on charges',
+            explanation: 'The migration locks the table while the index builds.',
+            severity: 'high',
+            file_refs: ['src/db/migrations/0042_idem.sql'],
+          },
+          {
+            kind: 'breaking_api',
+            title: 'Header required',
+            explanation: 'Clients must now send Idempotency-Key.',
+            severity: 'medium',
+            file_refs: ['src/routes/charge.ts'],
+          },
+        ],
+      },
+      review_focus: [
+        { file: 'src/payments/charge.ts', line: 42, reason: 'Key lookup races with the insert' },
+        { file: 'src/routes/charge.ts', line: 10, reason: 'Header parsing' },
+      ],
+      history: { history: [] },
+    },
+    ...over,
+  };
+}
+
+/**
+ * A `GET /pulls/:id/brief` response.
+ * @param over Overrides.
+ * @returns the state
+ */
+export function briefState(over: Partial<PrBriefStateView> = {}): PrBriefStateView {
+  return { brief: briefRecord(), generating: false, ...over };
 }

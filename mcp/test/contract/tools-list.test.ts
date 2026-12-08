@@ -17,15 +17,15 @@ afterAll(async () => {
 });
 
 describe('tools/list contract', () => {
-  it('registers exactly the five tools', () => {
+  it('registers exactly the six tools', () => {
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['get_blast_radius', 'get_conventions', 'get_findings', 'list_agents', 'run_agent_on_pr'].sort(),
+      ['get_blast_radius', 'get_conventions', 'get_findings', 'get_pr_brief', 'list_agents', 'run_agent_on_pr'].sort(),
     );
   });
 
   it('sets annotations per D4 and A20', () => {
     const byName = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
-    for (const name of ['list_agents', 'get_findings', 'get_conventions', 'get_blast_radius']) {
+    for (const name of ['list_agents', 'get_findings', 'get_conventions', 'get_blast_radius', 'get_pr_brief']) {
       expect(byName[name], name).toMatchObject(READ_ONLY);
     }
     expect(byName['run_agent_on_pr']).toMatchObject({

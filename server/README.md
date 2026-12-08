@@ -69,6 +69,7 @@ flowchart TB
     intent["intent<br/>GET /pulls/:id/intent · POST /pulls/:id/intent/recompute (5/min)"]
     polling["polling<br/>/repos/:id/poll"]
     blast["blast<br/>GET /pulls/:id/blast (60/min)"]
+    brief["brief<br/>GET/POST /pulls/:id/brief (POST 5/min)"]
     projectContext["project-context<br/>GET /repos/:id/context (30/min) · GET /repos/:id/context/document?path= (30/min)<br/>GET|PUT /agents/:id/context · GET|PUT /skills/:id/context (PUT 60/min)"]
   end
   subgraph Review["Review & runs"]
@@ -91,7 +92,7 @@ flowchart TB
 
 ### Read routes for the MCP server
 
-All three are read-only, workspace-scoped and use the shared error envelope
+The routes below are read-only, workspace-scoped and use the shared error envelope
 (`{ error: { code, message, details } }`). Contracts live in `@devdigest/shared`
 (`PullLookupResult`, `RunDetail`, `BlastRadius`). The `mcp/` module calls them (see `../mcp/README.md`).
 
@@ -114,6 +115,13 @@ All three are read-only, workspace-scoped and use the shared error envelope
   404 `not_found` ("Pull request not found") for an unknown PR or one of another workspace; 429 at
   60 per minute. It reads the PR's stored `pr_files`, so call `GET /pulls/:id` first (the UI page
   and the MCP tool do); an empty file list gives an empty map, not an error.
+- `GET /pulls/:id/brief` returns `PrBriefState`: `{ brief, generating }`. `brief` is the stored
+  `PrBriefRecord` with `stale` computed against the PR's current head SHA, or `null` when none is
+  stored (or the stored row is corrupt). It never calls a model or GitHub. Errors: 422
+  `validation_error` for a non-uuid id; 404 `not_found` for an unknown PR or one of another
+  workspace. `POST /pulls/:id/brief` generates and stores a brief with one model request (429 at 5
+  per minute; 502 `external_service_error` when the model fails or returns an invalid output, the
+  stored row is then unchanged). Integration test: `test/brief.it.test.ts`.
 
 ## Blast Radius (non-obvious)
 

@@ -42,8 +42,42 @@ export class AnthropicProvider implements LLMProvider {
   readonly id = 'anthropic' as const;
   private client: Anthropic;
 
-  constructor(apiKey: string) {
-    this.client = new Anthropic({ apiKey });
+  private readonly singleAttempt: boolean;
+  private readonly timeoutMs: number | undefined;
+
+  /**
+   * @param apiKey API key resolved through the SecretsProvider.
+   * @param opts `singleAttempt` makes every call exactly one HTTP request: SDK `maxRetries: 0`,
+   * SDK `timeout` of `timeoutMs` (it really aborts the request) and no `withRetry`. `baseURL`
+   * overrides the SDK endpoint. Without options the behaviour is unchanged.
+   */
+  constructor(
+    apiKey: string,
+    opts: { singleAttempt?: boolean; timeoutMs?: number; baseURL?: string } = {},
+  ) {
+    this.singleAttempt = opts.singleAttempt === true;
+    this.timeoutMs = opts.timeoutMs;
+    this.client = new Anthropic({
+      apiKey,
+      ...(opts.baseURL ? { baseURL: opts.baseURL } : {}),
+      ...(this.singleAttempt
+        ? { maxRetries: 0, timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT }
+        : {}),
+    });
+  }
+
+  /**
+   * Run one provider call with the retry/timeout policy of the current mode.
+   * @param call Builds the request promise; receives per-call SDK options.
+   * @param timeoutMs Per-request timeout.
+   * @returns The call result.
+   */
+  private attempt<R>(
+    call: (sdkOpts: { timeout: number } | undefined) => Promise<R>,
+    timeoutMs: number,
+  ): Promise<R> {
+    if (this.singleAttempt) return call({ timeout: timeoutMs });
+    return withRetry(() => withTimeout(call(undefined), timeoutMs));
   }
 
   async listModels(): Promise<ModelInfo[]> {
@@ -59,18 +93,27 @@ export class AnthropicProvider implements LLMProvider {
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
-    return withRetry(() => withTimeout(this.doComplete(req), req.timeoutMs ?? DEFAULT_TIMEOUT));
+    return this.attempt(
+      (sdkOpts) => this.doComplete(req, sdkOpts),
+      req.timeoutMs ?? this.timeoutMs ?? DEFAULT_TIMEOUT,
+    );
   }
 
-  private async doComplete(req: CompletionRequest): Promise<CompletionResult> {
+  private async doComplete(
+    req: CompletionRequest,
+    sdkOpts: { timeout: number } | undefined,
+  ): Promise<CompletionResult> {
     const { system, rest } = splitSystem(req.messages);
-    const res = await this.client.messages.create({
-      model: req.model,
-      system: system || undefined,
-      messages: rest,
-      max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-      temperature: req.temperature ?? 0.2,
-    });
+    const res = await this.client.messages.create(
+      {
+        model: req.model,
+        system: system || undefined,
+        messages: rest,
+        max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
+        temperature: req.temperature ?? 0.2,
+      },
+      sdkOpts,
+    );
     const text = res.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
@@ -89,7 +132,7 @@ export class AnthropicProvider implements LLMProvider {
   async completeStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     const jsonSchema = toJsonSchema(req.schema, req.schemaName);
     const toolName = req.schemaName.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const maxRetries = req.maxRetries ?? 2;
+    const maxRetries = req.maxRetries ?? (this.singleAttempt ? 0 : 2);
     const { system, rest } = splitSystem(req.messages);
     const messages: Anthropic.MessageParam[] = [...rest];
     let tokensIn = 0;
@@ -97,25 +140,27 @@ export class AnthropicProvider implements LLMProvider {
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-      const res = await withRetry(() =>
-        withTimeout(
-          this.client.messages.create({
-            model: req.model,
-            system: system || undefined,
-            messages,
-            max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
-            temperature: req.temperature ?? 0,
-            tools: [
-              {
-                name: toolName,
-                description: `Return the result as ${req.schemaName}.`,
-                input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
-              },
-            ],
-            tool_choice: { type: 'tool', name: toolName },
-          }),
-          req.timeoutMs ?? DEFAULT_TIMEOUT,
-        ),
+      const res = await this.attempt(
+        (sdkOpts) =>
+          this.client.messages.create(
+            {
+              model: req.model,
+              system: system || undefined,
+              messages,
+              max_tokens: req.maxTokens ?? DEFAULT_MAX_TOKENS,
+              temperature: req.temperature ?? 0,
+              tools: [
+                {
+                  name: toolName,
+                  description: `Return the result as ${req.schemaName}.`,
+                  input_schema: jsonSchema.schema as Anthropic.Tool.InputSchema,
+                },
+              ],
+              tool_choice: { type: 'tool', name: toolName },
+            },
+            sdkOpts,
+          ),
+        req.timeoutMs ?? this.timeoutMs ?? DEFAULT_TIMEOUT,
       );
       tokensIn += res.usage.input_tokens;
       tokensOut += res.usage.output_tokens;

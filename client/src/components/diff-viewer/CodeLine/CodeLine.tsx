@@ -3,7 +3,7 @@
 "use client";
 
 import React from "react";
-import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
+import { commentTargetFor, lineKey, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
 import type { DiffAnnotation } from "../annotations";
 import { s, as, lineRowFor, lineSignFor, annotationBarFor } from "../styles";
@@ -18,6 +18,7 @@ export function CodeLine({
   threads,
   commenting,
   annotations = NO_ANNOTATIONS,
+  highlighted = false,
 }: {
   ln: Line;
   path: string;
@@ -25,6 +26,8 @@ export function CodeLine({
   commenting?: DiffCommentApi;
   /** Already filtered by visibility; empty draws nothing. */
   annotations?: DiffAnnotation[];
+  /** Briefly emphasises the row (deep-link target). */
+  highlighted?: boolean;
 }) {
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
@@ -41,6 +44,12 @@ export function CodeLine({
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
   const first = annotations[0];
   const showAdd = hover && !!target && !composing;
+  const rowKey = ln.kind === "add" || ln.kind === "ctx" ? lineKey("RIGHT", ln.newNo) : null;
+  const rowStyle = {
+    ...lineRowFor(ln.kind),
+    ...(first ? annotationBarFor(first.color) : null),
+    ...(highlighted ? s.lineHighlight : null),
+  };
 
   return (
     <div
@@ -48,9 +57,7 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div
-        style={first ? { ...lineRowFor(ln.kind), ...annotationBarFor(first.color) } : lineRowFor(ln.kind)}
-      >
+      <div data-diff-line={rowKey ?? undefined} style={rowStyle}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button

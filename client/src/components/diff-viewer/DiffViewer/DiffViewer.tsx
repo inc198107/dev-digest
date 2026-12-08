@@ -17,12 +17,15 @@ export function DiffViewer({
   commenting,
   annotations,
   defaultOpen,
+  target,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   annotations?: DiffAnnotationsApi;
   /** Initial open state per file path; omitted keeps the size-based auto-expand. */
   defaultOpen?: (path: string) => boolean;
+  /** Deep-link target: the matching card expands, scrolls to the line and highlights it. */
+  target?: { file: string; line: number | null } | null;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -39,6 +42,7 @@ export function DiffViewer({
           annotationsVisible={annotations?.visible}
           unmatchedLabel={annotations?.unmatchedLabel}
           defaultOpen={defaultOpen?.(f.path)}
+          target={target && target.file === f.path ? target : undefined}
         />
       ))}
     </div>

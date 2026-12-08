@@ -1,10 +1,11 @@
 # Agent set (L03 and L05 labs)
 
-Six project subagents that split a feature into separate roles: specification ("what and why",
-spec-creator), research, planning ("how and in what order", implementation-planner), implementation
-and independent verification. The approved spec with stable AC ids says what to build, every plan
-task names the ACs it satisfies, and plan-verifier closes the loop with an AC → task → test → commit
-matrix. The plan file is the contract between the agents that build it, and the reviewers check the
+Eight project subagents that split a feature into separate roles: specification ("what and why",
+spec-creator), research, planning ("how and in what order", implementation-planner), implementation,
+tests written from the spec (test-writer), documentation close-out (doc-writer) and independent
+verification. The approved spec with stable AC ids says what to build, every plan task names the ACs
+it satisfies, test-writer turns ACs into tests that cite their AC ids, and plan-verifier closes the
+loop with an AC → task → test → commit matrix; doc-writer then brings the docs in line with the code. The plan file is the contract between the agents that build it, and the reviewers check the
 code against it in a fresh context instead of trusting the implementer's own report. This README is a
 map; the behaviour lives in each agent file.
 
@@ -16,6 +17,8 @@ map; the behaviour lives in each agent file.
 | [researcher](researcher.md) | Answers one question with cited evidence | sonnet | `Read, Glob, Grep, WebSearch, WebFetch`; read-only enforced by the allowlist (no Bash) | a concrete question | cited report with a "not found" list |
 | [implementation-planner](implementation-planner.md) | Checks that an approved spec is plan-ready (no requirement clarification: spec issues go back to spec-creator), asks only "how" (recommendations, single- vs multi-agent mode), then writes the implementation plan where every task names the AC ids it satisfies; never executes it (no code, no implementer/reviewer runs, no test runs) and never writes or plans specs | opus | `Read, Glob, Grep, Bash, Agent, Write`; `PreToolUse` hooks: Write only to `docs/plans/*.md` and delegation only to `researcher`/`Explore` (`hooks/planner-guard.mjs`), read-only Bash without pnpm/npm runs (`hooks/read-only-bash.mjs --plan-only`); preloads `onion-architecture`, `frontend-ui-architecture` | approved spec path or explicit acceptance-criteria list, research report, the user's answers | pass 1: readiness report (`AWAITING-ANSWERS`, `NEEDS-SPEC-REVISION`, `NEEDS-SPEC`); pass 2: `docs/plans/<feature>.md` (`PLAN-READY`) |
 | [implementer](implementer.md) | Implements ONE task inside its owned paths | sonnet | `Read, Glob, Grep, Edit, Write, Bash, Skill`; write access; preloads the two architecture skills | one task of the plan | code + report (files, checks, acceptance) |
+| [test-writer](test-writer.md) | Writes tests from the spec's ACs (or the ACs plan-verifier reports without a test); every derived test names its AC ids; never changes production behaviour | sonnet | `Read, Glob, Grep, Edit, Write, Bash, Skill`; writes only test files and test support under `*/test/` (prompt-level); loads stack skills on demand (`react-testing-library`, `fastify-best-practices`, `drizzle-orm-patterns`, `zod`, `typescript-expert`) | spec path + AC ids (+ plan task or changed files), or a module to cover | tests + report with an AC → test table, checks run, suspected bugs |
+| [doc-writer](doc-writer.md) | Feature close-out: finds the docs a change made stale (module READMEs, `docs/`, `TESTING.md`, root README) and updates them from source; also documents shipped functionality with Mermaid diagrams | sonnet | `Read, Glob, Grep, Write, Edit, Bash, Skill`; writes only `*.md`, never specs, plans, `INSIGHTS.md`, `CLAUDE.md` or `docs/design/` (prompt-level); preloads `mermaid-diagram` | spec + plan + changed files, or a topic | updated docs + report: written, checked unchanged, grounding gaps, proposals |
 | [architecture-reviewer](architecture-reviewer.md) | Audits the diff against documented architecture | sonnet | `Read, Glob, Grep` only; read-only enforced by the allowlist; preloads the two architecture skills | changed-file list | findings + PASS/FAIL |
 | [plan-verifier](plan-verifier.md) | Traceability matrix requirement -> evidence, plus AC -> task -> test -> commit with the rows open before merge (final step of the pipeline) | sonnet | `Read, Glob, Grep, Bash`; read-only enforced by a PreToolUse hook (`hooks/read-only-bash.mjs`) with a command allowlist | plan/spec + changed-file list | matrix PASS/PARTIAL/MISSING + gaps |
 
@@ -38,15 +41,16 @@ flowchart TD
     PA --> RUN["/run-plan (manual, main session)"]
     RUN -->|multi-agent| I["implementer x N<br/>one task each, parallel waves"]
     RUN -->|single-agent| SA["implementer x 1<br/>whole plan as one slice, in order"]
-    I --> AR["architecture-reviewer"]
-    I --> PV["plan-verifier"]
-    SA --> AR
-    SA --> PV
+    I --> TW["test-writer<br/>tests from the spec's ACs"]
+    SA --> TW
+    TW --> AR["architecture-reviewer"]
+    TW --> PV["plan-verifier"]
     AR --> U["findings shown to the user"]
     PV --> U
-    U --> FIX["one fix round"]
+    U --> FIX["one fix round<br/>(ACs without a test → test-writer)"]
     FIX --> RR["re-review"]
-    RR --> WR["/workflow-retro (manual, optional)<br/>row in docs/retros/ledger.md"]
+    RR --> DW["doc-writer<br/>docs close-out"]
+    DW --> WR["/workflow-retro (manual, optional)<br/>row in docs/retros/ledger.md"]
     WR --> G["/pr-self-review gate (user)"]
     G --> PUSH["push / PR"]
 ```
@@ -62,6 +66,8 @@ flowchart TD
   Every spec-creator reply ends with a status: `AWAITING-ANSWERS` (relay the questions; blocking ones must be answered before WRITE), `SPEC-WRITTEN`, `REVISED`, `DUPLICATE` (an existing spec covers it) or `NEEDS-SPLIT`.
 - implementation-planner runs in two passes and does not clarify requirements. Pass 1 checks that the spec is plan-ready (approved, no open `[NEEDS CLARIFICATION]`, stable AC ids, feasible). If not, it stops with `NEEDS-SPEC-REVISION` and a list of Spec issues: the main session sends them to spec-creator (`Phase: REVISE`), whose questions go to the user. If it is ready, pass 1 returns only "how" recommendations and the single-agent vs multi-agent question; the main session relays them to the user unchanged, never answers them itself, and resumes the same agent with the answers via SendMessage. Pass 2 writes the plan (`Status: draft`) and stops with `PLAN-READY`: it never executes the plan. After the user approves it, the main session dispatches implementers. Without a spec or a concrete requirement list it stops with `NEEDS-SPEC`; specs are written outside it.
 - Implementers get exactly one task from the plan (multi-agent) or the plan's single slice (single-agent), with owned paths, skills and acceptance; never two tasks in one multi-agent run, and never overlapping owned paths in parallel.
+- test-writer gets the spec path and the AC ids to cover (a task's `Satisfies:` list, or the plan-verifier rows with "no test"), plus the changed files; it writes tests whose names cite the AC ids and reports an AC → test table. A test that fails because the code breaks its AC stays failing and is reported, never weakened. Run it either after the implementers of a task are green and before the review gate, so plan-verifier sees the tests, or after `/run-plan` on the plan-verifier rows marked "no test" and then re-run plan-verifier on those ACs. Implementers may still write their own tests.
+- doc-writer runs once at the end of a feature, after the re-review: it gets the spec, the plan and the changed-file list and updates the docs the change made stale. Its grounding gaps and proposals (CLAUDE.md rules, insight candidates) go to the user; `INSIGHTS.md` stays with `/engineering-insights`.
 - Reviewers get the list of changed files (and the spec and plan paths for plan-verifier), not the implementer's summary.
 - `/run-plan plan:<path> [approve]` (skill, manual only) executes an approved plan: implementer waves or the single slice, then architecture-reviewer ‖ plan-verifier, the findings shown to the user, one fix round and one re-review. It never pushes.
 - `/workflow-retro` (skill, manual only) reviews a finished run: tokens, cache hit, tool calls, parallelism including nested agents, concrete recommendations, one row in `docs/retros/ledger.md`.
@@ -93,4 +99,6 @@ Sources: S1 "Subagents" https://code.claude.com/docs/en/sub-agents; S2 "Best pra
 - A subagent cannot ask the user anything itself: implementation-planner's and spec-creator's questions reach the user only if the main session relays them.
 - spec-creator's write limits (only the run's one `*.md` file in the five spec folders; the lifecycle: `draft` edited freely, `approved` only on the user's explicit request and back to `draft`, `implemented` never) are prompt-level by the user's choice; no hook enforces them.
 - Implementers' owned-path boundaries are also prompt-level; overlap is prevented by how the plan is cut.
+- test-writer's "test files only" and doc-writer's "Markdown only, never specs, plans, INSIGHTS or CLAUDE.md" limits are prompt-level; no hook enforces them. Both are adapted from the reference agents in `upstream/lesson-5-lab/sdd-finish:.claude/agents/`.
+- `/run-plan` does not dispatch test-writer or doc-writer yet; the main session runs them as described in "How to run".
 - The model values are defaults in frontmatter; actual runs may use a different model chosen by the user.

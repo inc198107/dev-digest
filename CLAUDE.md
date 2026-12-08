@@ -90,7 +90,8 @@ node .claude/skills/pr-self-review/scripts/install-hooks.mjs    # once per clone
   if none exists, run the `spec-creator` agent first (two phases, see `.claude/agents/README.md`);
   it follows `specs/_TEMPLATE.md` and reads the design in `docs/design/README.md`. Then
   `implementation-planner` (plan, every task cites AC ids) → the user approves → `/run-plan`
-  (implementers, reviewers, plan-verifier) → optional `/workflow-retro`
+  (implementers, reviewers, plan-verifier) → `test-writer` for ACs without a test (tests from the
+  spec, AC ids in test names) → `doc-writer` (docs close-out) → optional `/workflow-retro`
 
 ## After you finish
 - Run the `engineering-insights` skill (`/engineering-insights`) to record lessons in the

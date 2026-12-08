@@ -2,12 +2,13 @@ import React from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { AgentContext } from "@devdigest/shared";
+import type { AgentContext, ContextDocumentList } from "@devdigest/shared";
 import {
   projectContextKeys,
   useAgentContext,
   useContextDocument,
   useContextDocuments,
+  useContextRescan,
   useContextResync,
   useSaveAgentContext,
 } from "./project-context";
@@ -203,5 +204,87 @@ describe("useContextResync", () => {
     await waitFor(() => expect(result.current.resync.timedOut).toBe(true));
     expect(result.current.resync.isWaiting).toBe(false);
     await waitFor(() => expect(listCalls()).toBeGreaterThanOrEqual(2));
+  });
+});
+
+const OTHER = "22222222-2222-4222-8222-222222222222";
+
+const LIST_BEFORE: ContextDocumentList = {
+  state: "ok",
+  folders: ["docs"],
+  truncated: false,
+  total_tokens: 100,
+  generated_at: "2026-12-05T09:00:00Z",
+  documents: [{ path: "docs/a.md", type: "docs", tokens: 100, status: "ok", used_by_agents: 0 }],
+};
+
+const LIST_AFTER: ContextDocumentList = {
+  ...LIST_BEFORE,
+  total_tokens: 250,
+  generated_at: "2026-12-05T12:00:00Z",
+  documents: [
+    ...LIST_BEFORE.documents,
+    { path: "docs/new.md", type: "docs", tokens: 150, status: "ok", used_by_agents: 0 },
+  ],
+};
+
+/** Seeds the cache with the list, agent, skill and document queries of one repo and the list and agent of another. */
+function seedRescanCache() {
+  qc.setQueryData(projectContextKeys.list(REPO), LIST_BEFORE);
+  qc.setQueryData(projectContextKeys.agent(AGENT, REPO), EMPTY);
+  qc.setQueryData(projectContextKeys.skill("s1", REPO), EMPTY);
+  qc.setQueryData(projectContextKeys.document(REPO, "docs/a.md"), { path: "docs/a.md", type: "docs", tokens: 100, text: "x" });
+  qc.setQueryData(projectContextKeys.list(OTHER), LIST_BEFORE);
+  qc.setQueryData(projectContextKeys.agent(AGENT, OTHER), { ...EMPTY, repo_id: OTHER });
+}
+
+describe("useContextRescan", () => {
+  it("SPEC-04 AC-14, AC-17, AC-18: posts once, stores the answer as the list and invalidates only the other keys of that repo", async () => {
+    const calls = stubFetch();
+    seedRescanCache();
+    const { result } = renderHook(() => useContextRescan(), { wrapper });
+
+    act(() => result.current.mutate(REPO));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.url).toContain(`/repos/${REPO}/context/reindex`);
+    expect(calls[0]?.body).toBeUndefined();
+
+    await act(async () => calls[0]?.respond(200, LIST_AFTER));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(qc.getQueryData(projectContextKeys.list(REPO))).toEqual(LIST_AFTER);
+    expect(calls).toHaveLength(1);
+    const invalidated = (key: readonly unknown[]) => qc.getQueryState(key)?.isInvalidated;
+    expect(invalidated(projectContextKeys.agent(AGENT, REPO))).toBe(true);
+    expect(invalidated(projectContextKeys.skill("s1", REPO))).toBe(true);
+    expect(invalidated(projectContextKeys.document(REPO, "docs/a.md"))).toBe(true);
+    expect(invalidated(projectContextKeys.list(REPO))).toBe(false);
+    expect(invalidated(projectContextKeys.list(OTHER))).toBe(false);
+    expect(invalidated(projectContextKeys.agent(AGENT, OTHER))).toBe(false);
+  });
+
+  it("SPEC-04 AC-23: leaves the cache untouched on 500, 404, 429 and a network error", async () => {
+    seedRescanCache();
+    const before = qc.getQueryData(projectContextKeys.list(REPO));
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const { result } = renderHook(() => useContextRescan(), { wrapper });
+
+    for (const status of [500, 404, 429]) {
+      const calls = stubFetch();
+      act(() => result.current.mutate(REPO));
+      await waitFor(() => expect(calls).toHaveLength(1));
+      await act(async () => calls[0]?.respond(status, { error: { code: "x", message: `status ${status}` } }));
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(qc.getQueryData(projectContextKeys.list(REPO))).toBe(before);
+    }
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    act(() => result.current.mutate(REPO));
+    await waitFor(() => expect(result.current.failureReason ?? result.current.error).toBeTruthy());
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(qc.getQueryData(projectContextKeys.list(REPO))).toBe(before);
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(qc.getQueryState(projectContextKeys.agent(AGENT, REPO))?.isInvalidated).toBe(false);
   });
 });

@@ -61,7 +61,10 @@
     "resyncHint": "Documents added or changed upstream appear after Resync.",
     "resync": "Resync",
     "resyncing": "Resyncing…",
-    "resyncTimedOut": "Resync is taking longer than expected. Reload the list later."
+    "resyncTimedOut": "Resync is taking longer than expected. Reload the list later.",
+    "rescan": "Rescan",
+    "rescanLabel": "Rescan documents of {repo}",
+    "rescanDone": "Document list updated · {count, plural, one {# document} other {# documents}}"
   },
   "page": {
     "crumb": "Project Context",

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -256,5 +256,55 @@ describe("ProjectContextView", () => {
     repoState.repos = [];
     renderView();
     expect(await screen.findByText("No repository connected")).toBeInTheDocument();
+  });
+});
+
+describe("ProjectContextView rescan", () => {
+  const REINDEX = "POST /repos/r1/context/reindex";
+  const RESCAN_NAME = "Rescan documents of acme/payments-api";
+
+  it("SPEC-04 AC-12: shows Rescan next to Resync", async () => {
+    renderView();
+    const rescan = await screen.findByRole("button", { name: RESCAN_NAME });
+    expect(rescan.parentElement).toBe(screen.getByRole("button", { name: "Resync" }).parentElement);
+  });
+
+  it("SPEC-04 AC-13: hides Rescan when the clone is missing", async () => {
+    handlers[LIST_URL] = () => json(200, list([], { state: "no_clone" }));
+    renderView();
+    expect(await screen.findByText("Clone not available")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rescan/ })).not.toBeInTheDocument();
+  });
+
+  it("SPEC-04 AC-17, AC-20, AC-21: lists the new document from the answer without a second list GET and refreshes the footer", async () => {
+    const user = userEvent.setup();
+    handlers[REINDEX] = () =>
+      json(
+        200,
+        list([doc({ path: "docs/new.md", type: "docs", tokens: 50 }), doc({ path: "specs/a.md" })], {
+          total_tokens: 1250,
+          generated_at: "2026-12-05T12:00:00Z",
+        }),
+      );
+    renderView();
+    expect(await screen.findByText(/refreshed 3 hours ago/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /docs\/new\.md/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: RESCAN_NAME }));
+    expect(await screen.findByRole("button", { name: /docs\/new\.md/ })).toBeInTheDocument();
+    expect(await screen.findByText(/2 documents · ≈ 1.3K tokens total · refreshed just now/)).toBeInTheDocument();
+    expect(requested.filter((r) => r === LIST_URL)).toHaveLength(1);
+    expect(requested.filter((r) => r === REINDEX)).toHaveLength(1);
+  });
+
+  it("SPEC-04 AC-23: keeps the list when the rescan fails", async () => {
+    const user = userEvent.setup();
+    handlers[REINDEX] = () => json(500, { error: { code: "internal_error", message: "boom" } });
+    renderView();
+    await user.click(await screen.findByRole("button", { name: RESCAN_NAME }));
+    await waitFor(() => expect(requested).toContain(REINDEX));
+    await waitFor(() => expect(screen.getByRole("button", { name: RESCAN_NAME })).toBeEnabled());
+    expect(screen.getByRole("button", { name: /docs\/guide\.md/ })).toBeInTheDocument();
+    expect(screen.getByText(/refreshed 3 hours ago/)).toBeInTheDocument();
   });
 });

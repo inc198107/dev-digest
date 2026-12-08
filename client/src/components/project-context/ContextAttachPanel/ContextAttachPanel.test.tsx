@@ -280,3 +280,168 @@ describe("ContextAttachPanel states", () => {
     expect(await screen.findByRole("button", { name: "Resyncing…" })).toBeInTheDocument();
   });
 });
+
+const REINDEX = `POST /repos/${REPO}/context/reindex`;
+const SKILL_CTX = { repo_id: REPO, total_tokens: 950, attached: AGENT_CTX.attached.slice(0, 1) };
+
+/**
+ * Holds a route's responses on a gate the test opens by hand.
+ * @param key The `METHOD path` handler key.
+ * @returns `release` answers the oldest held request.
+ */
+function holdRoute(key: string) {
+  const pending: ((r: Response) => void)[] = [];
+  handlers[key] = () => new Promise<Response>((resolve) => pending.push(resolve));
+  return { release: (status: number, body: unknown) => pending.shift()?.(json(status, body)) };
+}
+
+/** @returns The number of rescan requests sent so far. */
+const reindexCalls = () => calls.filter((c) => c.method === "POST" && c.url.endsWith("/context/reindex")).length;
+
+describe("ContextAttachPanel rescan", () => {
+  it("SPEC-04 AC-12, AC-26: offers a named Rescan button next to Resync on the agent and the skill tab", async () => {
+    handlers[`GET /skills/${AGENT}/context?repo_id=${REPO}`] = () => json(200, SKILL_CTX);
+    for (const kind of ["agent", "skill"] as const) {
+      renderPanel(kind);
+      const button = await screen.findByRole("button", { name: "Rescan documents of acme/payments-api" });
+      expect(button.tagName).toBe("BUTTON");
+      expect(button).toHaveTextContent("Rescan");
+      expect(button.parentElement).toBe(screen.getByRole("button", { name: "Resync" }).parentElement);
+      cleanup();
+    }
+
+    repoState.repos = [{ id: "other", full_name: "acme/other" }];
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "Rescan documents of this repo" })).toBeInTheDocument();
+  });
+
+  it("SPEC-04 AC-13: has no Rescan button for a missing clone", async () => {
+    handlers[`GET /repos/${REPO}/context`] = () => json(200, { ...LIST, state: "no_clone", documents: [] });
+    renderPanel();
+    expect(await screen.findByText("Clone not available")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rescan/ })).not.toBeInTheDocument();
+  });
+
+  it("SPEC-04 AC-14, AC-15, AC-25: is disabled and busy in flight, sends one request and recovers after a failure", async () => {
+    const gate = holdRoute(REINDEX);
+    const user = renderPanel();
+    const button = await screen.findByRole("button", { name: "Rescan documents of acme/payments-api" });
+
+    await user.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveTextContent("Rescan");
+    await user.click(button);
+    await user.dblClick(button);
+    expect(reindexCalls()).toBe(1);
+
+    gate.release(500, { error: { code: "internal_error", message: "boom" } });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(button).toHaveAttribute("aria-busy", "false");
+    expect(reindexCalls()).toBe(1);
+  });
+
+  it("SPEC-04 AC-16: disables Rescan while a resync is running", async () => {
+    const gate = holdRoute(`POST /repos/${REPO}/resync`);
+    handlers[`GET /repos/${REPO}/index-state`] = () => json(200, { status: "full", updatedAt: "2000-01-01T00:00:00Z" });
+    const user = renderPanel();
+    const rescan = await screen.findByRole("button", { name: "Rescan documents of acme/payments-api" });
+
+    await user.click(screen.getByRole("button", { name: "Resync" }));
+    const resync = await screen.findByRole("button", { name: "Resyncing…" });
+    expect(resync).toBeDisabled();
+    expect(rescan).toBeDisabled();
+    gate.release(202, { status: "queued" });
+  });
+
+  it("SPEC-04 AC-17, AC-18, AC-22: shows the answer without a list GET and reloads attachments, previews and skill context", async () => {
+    let agentLoads = 0;
+    let previewLoads = 0;
+    handlers[`GET /agents/${AGENT}/context?repo_id=${REPO}`] = () => {
+      agentLoads += 1;
+      const status = agentLoads === 1 ? "ok" : "missing";
+      return json(200, { ...AGENT_CTX, inherited: [], attached: [{ path: "docs/b.md", type: "docs", tokens: 950, status }] });
+    };
+    handlers[`GET /repos/${REPO}/context/document?path=docs%2Fb.md`] = () => {
+      previewLoads += 1;
+      return json(200, { path: "docs/b.md", type: "docs", tokens: 950, text: "# Title" });
+    };
+    handlers[REINDEX] = () =>
+      json(200, {
+        ...LIST,
+        documents: [...LIST.documents, { path: "docs/new.md", type: "docs", tokens: 10, status: "ok", used_by_agents: 0 }],
+      });
+    const user = renderPanel();
+    await user.click(await screen.findByRole("button", { name: "Preview docs/b.md" }));
+    await screen.findByRole("dialog");
+    await waitFor(() => expect(previewLoads).toBe(1));
+    expect(screen.queryByText("missing")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Rescan documents of acme/payments-api" }));
+    expect(await screen.findByRole("checkbox", { name: "Attach docs/new.md" })).toBeInTheDocument();
+    await waitFor(() => expect(agentLoads).toBe(2));
+    await waitFor(() => expect(previewLoads).toBe(2));
+    expect(await screen.findByText("missing")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "GET" && c.url.endsWith(`/repos/${REPO}/context`))).toHaveLength(1);
+  });
+
+  it("SPEC-04 AC-17, AC-18: reloads the skill context after a rescan", async () => {
+    let skillLoads = 0;
+    handlers[`GET /skills/${AGENT}/context?repo_id=${REPO}`] = () => {
+      skillLoads += 1;
+      return json(200, SKILL_CTX);
+    };
+    handlers[REINDEX] = () => json(200, LIST);
+    const user = renderPanel("skill");
+    await user.click(await screen.findByRole("button", { name: "Rescan documents of acme/payments-api" }));
+    await waitFor(() => expect(skillLoads).toBe(2));
+  });
+
+  it("SPEC-04 AC-19: announces the count in a polite live region, again for the same count, for 0 and for 1", async () => {
+    const four = { ...LIST, documents: [...LIST.documents] };
+    handlers[REINDEX] = () => json(200, four);
+    const user = renderPanel();
+    const button = await screen.findByRole("button", { name: "Rescan documents of acme/payments-api" });
+    const announced = (text: string) => screen.queryByText(text)?.closest("[role=status]") ?? null;
+
+    await user.click(button);
+    const message = await screen.findByText("Document list updated · 4 documents");
+    expect(message.closest("[role=status]")).toHaveAttribute("aria-live", "polite");
+
+    const gate = holdRoute(REINDEX);
+    await user.click(button);
+    expect(announced("Document list updated · 4 documents")).toBeNull();
+    gate.release(200, four);
+    expect(await screen.findByText("Document list updated · 4 documents")).toBeInTheDocument();
+
+    handlers[REINDEX] = () => json(200, { ...LIST, documents: LIST.documents.slice(0, 1) });
+    await user.click(button);
+    expect(await screen.findByText("Document list updated · 1 document")).toBeInTheDocument();
+
+    handlers[REINDEX] = () => json(200, { ...LIST, state: "no_clone", documents: [] });
+    await user.click(button);
+    const zero = await screen.findByText("Document list updated · 0 documents");
+    expect(zero.closest("[role=status]")).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryByRole("button", { name: /Rescan/ })).not.toBeInTheDocument();
+  });
+
+  it("SPEC-04 AC-23, AC-24, AC-25: keeps the rows, toasts the error and re-enables the button on 404, 429, 500 and a network error", async () => {
+    const user = renderPanel();
+    const button = await screen.findByRole("button", { name: "Rescan documents of acme/payments-api" });
+    const failures: [() => Response, string | RegExp][] = [
+      [() => json(404, { error: { code: "not_found", message: "Repository not found" } }), "Repository not found"],
+      [() => json(429, { error: { code: "internal_error", message: "Rate limit exceeded, retry in 1 minute" } }), "Rate limit exceeded, retry in 1 minute"],
+      [() => json(500, { error: { code: "internal_error", message: "Scan exploded" } }), "Scan exploded"],
+      [() => { throw new TypeError("Failed to fetch"); }, /Cannot reach the DevDigest engine/],
+    ];
+    for (const [handler, message] of failures) {
+      handlers[REINDEX] = handler;
+      await user.click(button);
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(screen.getByRole("checkbox", { name: "Attach docs/a.md" })).toBeInTheDocument();
+      expect(screen.queryByText(/Document list updated/)).not.toBeInTheDocument();
+    }
+    expect(mutationErrors).toHaveLength(4);
+  });
+});

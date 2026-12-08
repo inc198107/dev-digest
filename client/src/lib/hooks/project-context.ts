@@ -3,6 +3,7 @@
  * clone, the per-(agent|skill, repo) attachments and the resync that refreshes the clone.
  *   GET /repos/:id/context · GET /repos/:id/context/document?path=
  *   GET|PUT /agents/:id/context · GET|PUT /skills/:id/context
+ *   POST /repos/:id/context/reindex
  */
 "use client";
 
@@ -266,4 +267,24 @@ export function useContextResync(repoId: string | null | undefined) {
   }, [startedAt, repoId, qc]);
 
   return { start, isPending: resync.isPending, isWaiting: waiting, isError: resync.isError, timedOut };
+}
+
+/**
+ * Rescan the clone as it is: no git or GitHub call, only a fresh read of the repo's documents. The answer
+ * replaces the cached document list at once; the document previews and the attachment contexts of that repo
+ * are refetched. The global mutation cache toasts a failure and the cache stays as it was.
+ * @returns The rescan mutation taking the repository id.
+ */
+export function useContextRescan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (repoId: string) => api.post<ContextDocumentList>(`/repos/${repoId}/context/reindex`),
+    onSuccess: async (list, repoId) => {
+      await qc.cancelQueries({ queryKey: projectContextKeys.list(repoId) });
+      qc.setQueryData(projectContextKeys.list(repoId), list);
+      void qc.invalidateQueries({
+        predicate: (q) => isRepoContextKey(q.queryKey, repoId) && q.queryKey[1] !== "list",
+      });
+    },
+  });
 }

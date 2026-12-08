@@ -64,14 +64,14 @@ Statuses are a snapshot of 2026-12-05 (`main` at 9391392): re-check the client b
 | agents | agents-empty | Agents empty state | AppFrameMount empty (AgentsEmpty) | canvas.jsx, screen_agents.jsx | `/agents`, `agents/_components/AgentsListView/` | unverified |
 | agents | agent-config | Agent Editor Config | ScreenAgents tab=Config | screen_agents.jsx | `/agents/[id]`, `client/src/app/agents/[id]/_components/AgentEditor/_components/ConfigTab/` | implemented |
 | agents | agent-skills | Agent Editor Skills | ScreenAgents tab=Skills | screen_agents.jsx | `client/src/app/agents/[id]/_components/AgentEditor/_components/SkillsTab/` | implemented |
-| agents | agent-context | Agent Editor Context | ScreenAgents tab=Context | screen_agents.jsx, context_docs.jsx | none (editor has only Config, Skills) | not implemented |
+| agents | agent-context | Agent Editor Context | ScreenAgents tab=Context | screen_agents.jsx, context_docs.jsx | `client/src/app/agents/[id]/_components/AgentEditor/_components/ContextTab/`; "Serializes as" implemented (grouped, paths only, ≈ N tokens per group) | implemented |
 | agents | agent-evals | Agent Editor Evals | ScreenAgents tab=Evals | screen_agents.jsx | none | not implemented |
 | agents | agent-stats | Agent Editor Stats | ScreenAgents tab=Stats | screen_agents.jsx, charts.jsx | none | not implemented |
 | agents | agent-ci | Agent Editor CI | ScreenAgents tab=CI | screen_agents.jsx | none | not implemented |
 | agents | evalcase | Eval Case Editor (N3) | ScreenEvalCase | screen_cizruns.jsx | none | not implemented |
 | agents | evalcase-seeded | Eval Case seeded from dismissed finding | ScreenEvalCase seed | screen_cizruns.jsx | none | not implemented |
 | skills-lab | skill-config | Skill Editor Config | ScreenSkillsLab tab=Config | screen_skills.jsx | `/skills/[id]`, `client/src/app/skills/[id]/_components/SkillEditorView/_components/ConfigTab/` | implemented |
-| skills-lab | skill-context | Skill Editor Context | ScreenSkillsLab tab=Context | screen_skills.jsx, context_docs.jsx | none (no Context tab) | not implemented |
+| skills-lab | skill-context | Skill Editor Context | ScreenSkillsLab tab=Context | screen_skills.jsx, context_docs.jsx | `client/src/app/skills/[id]/_components/SkillEditorView/_components/ProjectContextTab/`; "Serializes as" implemented (grouped, paths only, ≈ N tokens per group) | implemented |
 | skills-lab | skill-preview | Skill Editor Preview | ScreenSkillsLab tab=Preview | screen_skills.jsx | `client/src/app/skills/[id]/_components/SkillEditorView/_components/PreviewTab/` | implemented |
 | skills-lab | skill-evals | Skill Editor Evals | ScreenSkillsLab tab=Evals | screen_skills.jsx | none (no Evals tab) | not implemented |
 | skills-lab | skill-stats | Skill Editor Stats | ScreenSkillsLab tab=Stats | screen_skills.jsx | `client/src/app/skills/[id]/_components/SkillEditorView/_components/StatsTab/` | implemented |
@@ -89,7 +89,7 @@ Statuses are a snapshot of 2026-12-05 (`main` at 9391392): re-check the client b
 | settings | set-auto | Settings Automatic Reviews | ScreenSettings section=Automatic Reviews | screen_settings.jsx | `/settings/[section]` has only API Keys + Models | not implemented |
 | settings | set-int | Settings Integrations | ScreenSettings section=Integrations | screen_settings.jsx | `client/src/app/settings/[section]/_components/SettingsView/_components/SettingsApiKeys/` | partial (design is integration cards, client is key forms) |
 | repo | tour | Onboarding Tour (N5) | ScreenTour | screen_tour_context.jsx | none (route `/onboarding` is add-repo only) | not implemented |
-| repo | context | Project Context (N6) | ScreenContext | screen_tour_context.jsx, context_docs.jsx | none | not implemented |
+| repo | context | Project Context (N6) | ScreenContext | screen_tour_context.jsx, context_docs.jsx | `/repos/[repoId]/context`, `client/src/app/repos/[repoId]/context/_components/ProjectContextView/`; design "Re-index" implemented as "Rescan" next to Resync | implemented |
 | repo | conventions | Conventions (N7) | ScreenConventions | screen_conv_conf.jsx | `/repos/[repoId]/conventions`, `_components/ConventionsView/`, `ConventionCard/` | implemented |
 | repo | conv-create | Conventions create skill | ScreenConventions createOpen | screen_conv_conf.jsx (CreateSkillModal) | `conventions/_components/CreateSkillModal/` | implemented |
 | repo | conformance | Conformance Report (N8) | ScreenConformance | screen_conv_conf.jsx | none | not implemented |

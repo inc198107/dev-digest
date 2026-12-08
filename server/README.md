@@ -70,7 +70,7 @@ flowchart TB
     polling["polling<br/>/repos/:id/poll"]
     blast["blast<br/>GET /pulls/:id/blast (60/min)"]
     brief["brief<br/>GET/POST /pulls/:id/brief (POST 5/min)"]
-    projectContext["project-context<br/>GET /repos/:id/context (30/min) · GET /repos/:id/context/document?path= (30/min)<br/>GET|PUT /agents/:id/context · GET|PUT /skills/:id/context (PUT 60/min)"]
+    projectContext["project-context<br/>GET /repos/:id/context (30/min) · POST /repos/:id/context/reindex (30/min, rescan) · GET /repos/:id/context/document?path= (30/min)<br/>GET|PUT /agents/:id/context · GET|PUT /skills/:id/context (PUT 60/min; response carries `outline`)"]
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id · /runs/:id/(events|trace)"]

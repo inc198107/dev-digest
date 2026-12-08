@@ -1,6 +1,6 @@
 # Spec: Project Context Rescan
 Spec ID: SPEC-04
-Status: approved
+Status: implemented
 Supersedes: SPEC-01 (only the design-deviation note at `specs/SPEC-01-project-context.md:497-498` that "the Resync hint and action replace 'Re-index'": a Rescan action now stands next to Resync. Every other requirement of SPEC-01 stays in force, AC-48 and AC-52 included. SPEC-01 is implemented and is not edited.)
 
 ## Problem and user

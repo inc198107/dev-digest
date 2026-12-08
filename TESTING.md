@@ -55,7 +55,7 @@ and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 
 **mcp** — the stdio MCP server `devdigest` (`mcp/`, npm). Hermetic: the DevDigest API is
 replaced by a fake fetch, the clock and sleep are fakes. Covers domain rules (findings payload,
-untrusted marker, severity), the run waiter, resolvers, the five tools, and `contract/` tests that
+untrusted marker, severity), the run waiter, resolvers, the six tools, and `contract/` tests that
 drive the real server through an in-memory MCP client and a spawned stdio process (tool list,
 annotations, instruction and size budgets, stdout carrying only JSON-RPC, exit on stdin close). No
 network, no Docker, no LLM. CI installs `server/` deps first because the shared contracts resolve

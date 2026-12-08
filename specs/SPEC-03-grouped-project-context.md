@@ -1,6 +1,6 @@
 # Spec: Grouped Project Context
 Spec ID: SPEC-03
-Status: approved
+Status: implemented
 Supersedes: SPEC-01 (only these parts: the Non-goal at `specs/SPEC-01-project-context.md:33` as far as it excludes the skill "Serializes as" preview and states "the injection order is the attach order"; AC-61 "in collection order", now the grouped order of AC-8; AC-69 "in injection order", now the order of the grouped section, AC-15; the design-deviation note "no 'Serializes as' block" at line 490. Every other requirement of SPEC-01 stays in force. SPEC-01 is implemented and is not edited.)
 
 ## Problem and user

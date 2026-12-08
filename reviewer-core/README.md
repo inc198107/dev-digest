@@ -40,9 +40,11 @@ Slots left empty are omitted, so `assemblePrompt` simply leaves those sections o
 ## Public API
 
 Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
-`ProjectContextDocument` (`{ path, text }`, the shape of `specs`: each document is
-rendered under `## Project context` as a block labelled by its path, after a fixed
-framing sentence; labels are escaped by `wrapUntrusted`),
+`ProjectContextDocument` (`{ path, text, group: { type, heading } }`, the shape of `specs`:
+each document is rendered under `## Project context` as a block labelled by its path, after
+a fixed framing sentence; a `### <heading>` line starts each run of documents with the same
+`group.type`; `heading` is trusted text supplied by the caller; labels are escaped by
+`wrapUntrusted`),
 `groundFindings` / `groundingSummary` (grounding), `toJsonSchema` / `extractJson`
 / `parseWithRepair` (structured output), plus the `run` entrypoint and
 `reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from

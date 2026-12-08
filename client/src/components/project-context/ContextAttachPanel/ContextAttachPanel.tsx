@@ -8,6 +8,7 @@ import { CONTEXT_TOKEN_SOFT_CAP } from "../constants";
 import { ContextDocRow } from "../ContextDocRow";
 import { ContextStateView } from "../ContextStateView";
 import { DocPreviewDrawer } from "../DocPreviewDrawer";
+import { SerializesAsPreview } from "../SerializesAsPreview";
 import { attachCounts, buildRows, matchesQuery, nextPaths } from "../helpers";
 import { s } from "./styles";
 import { useOwnerContext, type ContextOwner } from "./useOwnerContext";
@@ -124,6 +125,7 @@ export function ContextAttachPanel({ owner }: { owner: ContextOwner }) {
             </div>
           </section>
         )}
+        <SerializesAsPreview outline={own.outline} />
       </ContextStateView>
 
       {list.data && (

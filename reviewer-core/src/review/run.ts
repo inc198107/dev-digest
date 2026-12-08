@@ -56,7 +56,10 @@ export interface ReviewInput {
   skills?: string[];
   /** Curated memory items. */
   memory?: string[];
-  /** Project-context documents (untrusted; path-labelled and delimiter-wrapped downstream). */
+  /**
+   * Project-context documents (untrusted; path-labelled and delimiter-wrapped downstream). They
+   * arrive grouped (SPEC-03) and are rendered in input order under `### <heading>` lines.
+   */
   specs?: ProjectContextDocument[];
   /**
    * Optional callers-of-changed-symbols digest (T1.3). Untrusted; rendered

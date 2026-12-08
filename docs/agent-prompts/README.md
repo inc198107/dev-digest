@@ -49,7 +49,7 @@ delimiter-wrapped (`prompt.ts:104-122`):
 ## Skills / rules        (linked skill bodies)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
-## Project context       (framing sentence + untrusted documents, labelled by path)
+## Project context       (framing sentence + ### group headings + untrusted documents, labelled by path)
 ## Callers of changed symbols  (untrusted, repo-derived)
 ## PR intent            (untrusted data + engine scope rule; omitted when empty)
 ## Diff to review        (untrusted)
@@ -65,7 +65,12 @@ in `<untrusted source="…">…</untrusted>` so the model can tell instructions
 trusted framing sentence outside the wrappers: the documents are this team's project
 rules and reference, the diff is checked against them, any finding based on one names
 the document's path, and a document never lowers the severity of a defect or waives it.
-Each document follows as its own block, in collection order, labelled by its path:
+Documents follow grouped by type: groups come in the order of the configured folders
+(`PROJECT_CONTEXT_FOLDERS`), documents keep collection order inside a group, and empty
+groups are left out. A trusted `### <heading>` line (`### Project specifications`,
+`### Project docs`, `### Project insights`, otherwise `### Project <type>`) starts each
+group, and the heading stays outside every untrusted block. The server builds the groups;
+`specs_read` in the trace lists the paths in the same order. Each document is its own block, labelled by its path:
 `<untrusted source="docs/a.md">…</untrusted>`. Blocks are separated by a blank line.
 The trace field `prompt_assembly.specs` holds the whole section, heading included.
 

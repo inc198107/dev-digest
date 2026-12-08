@@ -56,7 +56,19 @@ describe("TraceBody project context", () => {
     expect(screen.getByText(/file too large/)).toBeInTheDocument();
   });
 
-  it("labels the block and shows the whole long section untruncated", () => {
+  it("SPEC-03 AC-16: shows a grouped section with its heading lines verbatim", () => {
+    const specs =
+      '## Project context\nFraming.\n### Project specifications\n<untrusted source="specs/s.md">\nS\n</untrusted>\n\n' +
+      '### Project docs\n<untrusted source="docs/a.md">\nA\n</untrusted>';
+    renderBody(trace({ specs }));
+    fireEvent.click(screen.getByText("Project context — attached specs"));
+    const pre = screen.getByText(/Framing\./, { selector: "pre" });
+    expect(pre.textContent).toBe(specs);
+    expect(pre.textContent).toContain("### Project specifications");
+    expect(pre.textContent).toContain("### Project docs");
+  });
+
+  it("SPEC-03 AC-19: labels the block and shows an old ungrouped section as saved, untruncated", () => {
     const body = "x".repeat(12000);
     const specs = `## Project context\nFraming.\n<untrusted path="docs/a.md">\n${body}\n</untrusted>\n<untrusted path="docs/b.md">\nend-marker\n</untrusted>`;
     renderBody(trace({ specs }));

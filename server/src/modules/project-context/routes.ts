@@ -15,6 +15,7 @@ import { CONTEXT_RATE_LIMIT, CONTEXT_SAVE_RATE_LIMIT, IdParams } from './schemas
 /**
  * Project context routes (http ring): parse, one use-case call, typed response.
  *   GET /repos/:id/context                  document list of the repo (30/min)
+ *   POST /repos/:id/context/reindex         rescan the clone as it is: same body as the GET list, no git/GitHub/repo-intel/LLM (30/min)
  *   GET /repos/:id/context/document?path=   full text of one readable document (30/min)
  *   GET /agents/:id/context?repo_id=        attachments of an agent for a repo
  *   PUT /agents/:id/context                 replace them (422 for a path that cannot be attached; 60/min)
@@ -31,6 +32,18 @@ export default async function projectContextRoutes(appBase: FastifyInstance): Pr
 
   app.get(
     '/repos/:id/context',
+    {
+      config: { rateLimit: CONTEXT_RATE_LIMIT },
+      schema: { params: IdParams, response: { 200: ContextDocumentList } },
+    },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.listDocuments(workspaceId, req.params.id);
+    },
+  );
+
+  app.post(
+    '/repos/:id/context/reindex',
     {
       config: { rateLimit: CONTEXT_RATE_LIMIT },
       schema: { params: IdParams, response: { 200: ContextDocumentList } },

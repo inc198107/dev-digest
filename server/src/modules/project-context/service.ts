@@ -14,8 +14,11 @@ import {
   collectInjection,
   comparePaths,
   contextTypeOf,
+  groupByFolder,
+  groupHeadingOf,
   inheritedFor,
   newlyAdded,
+  outlineOf,
   skipReasonOf,
   totalTokens,
   usedByCounts,
@@ -125,19 +128,24 @@ export class ProjectContextService {
    * @throws NotFoundError when the agent or the repo is not in the workspace.
    */
   async getAgentContext(workspaceId: string, agentId: string, repoId: string): Promise<AgentContext> {
-    const { directory, store } = this.deps;
+    const { directory, store, folders } = this.deps;
     const repo = await this.requireRepo(workspaceId, repoId);
     if (!(await directory.findAgent(workspaceId, agentId))) throw new NotFoundError('Agent not found');
     const own = await store.listAgent(agentId, repoId);
     const skills = await this.skillPaths(workspaceId, agentId, repoId);
     const inherited = inheritedFor(own, skills);
-    const resolved = await this.resolveAll(repo, [...own, ...inherited.map((i) => i.path)]);
+    const injected = [...own, ...inherited.map((i) => i.path)];
+    const resolved = await this.resolveAll(repo, injected);
     const attached = own.map((p) => resolved.get(p) as ContextAttachment);
     return {
       repo_id: repoId,
       attached,
       inherited: inherited.map((i) => ({ ...(resolved.get(i.path) as ContextAttachment), skill_id: i.skill_id, skill_name: i.skill_name })),
       total_tokens: totalTokens([...resolved.values()]),
+      outline: outlineOf(
+        injected.map((p) => resolved.get(p) as ContextAttachment),
+        folders,
+      ),
     };
   }
 
@@ -168,15 +176,17 @@ export class ProjectContextService {
    * @throws NotFoundError when the skill or the repo is not in the workspace.
    */
   async getSkillContext(workspaceId: string, skillId: string, repoId: string): Promise<SkillContext> {
-    const { directory, store } = this.deps;
+    const { directory, store, folders } = this.deps;
     const repo = await this.requireRepo(workspaceId, repoId);
     if (!(await directory.findSkill(workspaceId, skillId))) throw new NotFoundError('Skill not found');
     const own = await store.listSkill(skillId, repoId);
     const resolved = await this.resolveAll(repo, own);
+    const attached = own.map((p) => resolved.get(p) as ContextAttachment);
     return {
       repo_id: repoId,
-      attached: own.map((p) => resolved.get(p) as ContextAttachment),
+      attached,
       total_tokens: totalTokens([...resolved.values()]),
+      outline: outlineOf(attached, folders),
     };
   }
 
@@ -203,8 +213,8 @@ export class ProjectContextService {
    * @param workspaceId Tenant scope.
    * @param agentId Agent that runs.
    * @param repoId Repo of the PR.
-   * @returns Readable documents in injection order and the skipped paths with reasons; empty when
-   *   the repo is unknown.
+   * @returns Readable documents grouped by folder (SPEC-03; collection order inside a group) and
+   *   the skipped paths with reasons in collection order; empty when the repo is unknown.
    */
   async collectForRun(workspaceId: string, agentId: string, repoId: string): Promise<RunProjectContext> {
     const { directory, store } = this.deps;
@@ -212,7 +222,11 @@ export class ProjectContextService {
     if (!repo) return { documents: [], skipped: [] };
     const own = await store.listAgent(agentId, repoId);
     const skills = await this.skillPaths(workspaceId, agentId, repoId);
-    return this.readAll(repo, collectInjection(own, skills));
+    const collected = await this.readAll(repo, collectInjection(own, skills));
+    return {
+      documents: groupByFolder(collected.documents, this.deps.folders).flatMap((g) => g.items),
+      skipped: collected.skipped,
+    };
   }
 
   /**
@@ -250,12 +264,18 @@ export class ProjectContextService {
     for (const path of paths) {
       if (root === null) {
         skipped.push({ path, reason: skipReasonOf('no_clone') });
-      } else if (contextTypeOf(path, folders) === null) {
-        skipped.push({ path, reason: skipReasonOf('not_allowed') });
       } else {
-        const read = await reader.read(root, path);
-        if (read.kind === 'ok') documents.push({ path, text: read.text, tokens: tokens.count(read.text) });
-        else skipped.push({ path, reason: skipReasonOf(read.kind) });
+        const type = contextTypeOf(path, folders);
+        if (type === null) {
+          skipped.push({ path, reason: skipReasonOf('not_allowed') });
+        } else {
+          const read = await reader.read(root, path);
+          if (read.kind === 'ok') {
+            documents.push({ path, text: read.text, tokens: tokens.count(read.text), type, heading: groupHeadingOf(type) });
+          } else {
+            skipped.push({ path, reason: skipReasonOf(read.kind) });
+          }
+        }
       }
     }
     return { documents, skipped };

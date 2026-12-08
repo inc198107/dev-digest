@@ -8,6 +8,7 @@
 ## What Works
 <!-- Approaches and solutions that worked here. -->
 - 2026-12-05 · page-view tests (`repos/[repoId]/context/…/ProjectContextView.test.tsx`) · Keep the feature's data hooks real and stub only `fetch`, keyed by `${method} ${new URL(url).pathname}${new URL(url).search}` (encoded `?path=` queries match, `NEXT_PUBLIC_API_BASE` does not matter), with a per-render `QueryClient` (`retry: false`) and `qc.clear()` + `vi.unstubAllGlobals()` in `afterEach`; mock only `AppShell`, `next/navigation` and `@/lib/repo-context` — the pr-self-review react-testing-library lane rated a page test that mocked the feature's own hooks as major, because a broken query key, URL or mapping stays invisible.
+- 2026-12-08 · network errors in RTL tests (`ContextAttachPanel.test.tsx`) · Throw inside the `fetch` stub handler to simulate a network failure — `apiFetch` turns it into `ApiError` "Cannot reach the DevDigest engine…", which is the text the global `MutationCache` toast shows.
 
 ## What Doesn't Work
 <!-- Dead ends and anti-patterns. The most skipped section and the most valuable one. -->
@@ -28,6 +29,8 @@
 - 2026-12-05 · `src/components/brief`, `src/components/verdict-banner` · Put a component that the showcase must mount in `src/components/<name>/` with a barrel, not under a route's `_components` — `client/CLAUDE.md` requires new UI in `src/components/showcase`, and shared code may not import `app/` (frontend-ui-architecture §7); VerdictBanner moved there on its second consumer (Agent runs + PR Brief).
 - 2026-12-05 · `<section aria-labelledby>` (`components/brief/BriefSection`) · Render the section's own heading element with the id — `SectionLabel` takes no id, and e2e locates the region by accessible name ("PR Brief").
 - 2026-12-05 · `pulls/styles.ts` `rowLink` (PR list title link) · Give a link inside a `nowrap` + `overflow: hidden` + ellipsis container `display: block` and the clipping itself — an inline `<a>` keeps its full text width, so for a long title its centre sits over the next grid cell and agent-browser/Playwright clicks fail with "covered by <div> at its click point".
+- 2026-12-08 · mutation feedback that must survive an unmount (`components/project-context/ContextStateView`, SPEC-04 D1) · Keep the mutation and its `role="status"` live region in the component that stays mounted across the state change, not in the button's component — per-call `mutate(vars, { onSuccess })` runs after the hook-level `onSuccess` and is dropped when the caller unmounts (a rescan that returns `no_clone` unmounts `ResyncHint`).
+- 2026-12-08 · repo-name fallback in tests that mock `@/lib/repo-context` · Set `repoState.repos` to a list WITHOUT the active repo id to reach the "this repo" fallback — an empty `repos` renders the no-repo state instead of the panel.
 
 ## Tool & Library Notes
 <!-- Dependency quirks: versions, flags, platform issues. -->

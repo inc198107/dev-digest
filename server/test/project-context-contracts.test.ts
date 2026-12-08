@@ -3,6 +3,7 @@ import {
   AgentContext,
   ContextAttachment,
   ContextAttachmentsBody,
+  ContextOutlineGroup,
   ContextDocumentList,
   ContextDocumentQuery,
   ContextDocumentText,
@@ -65,14 +66,44 @@ describe('project context contracts', () => {
         },
       ],
       total_tokens: 10,
+      outline: [{ type: 'docs', heading: 'Project docs', tokens: 10, paths: ['docs/a.md'] }],
     });
     expect(agent.inherited[0]?.skill_name).toBe('Security');
     expect(
-      SkillContext.parse({ repo_id: REPO_ID, attached: [], total_tokens: 0 }).total_tokens,
+      SkillContext.parse({ repo_id: REPO_ID, attached: [], total_tokens: 0, outline: [] }).total_tokens,
     ).toBe(0);
     expect(
       AgentContext.safeParse({ repo_id: REPO_ID, attached: [], total_tokens: 0 }).success,
     ).toBe(false);
+  });
+
+  it('SPEC-03 AC-22 parses outline groups with type, heading, int tokens and ordered paths', () => {
+    const outline = [
+      { type: 'specs', heading: 'Project specifications', tokens: 7, paths: ['specs/b.md', 'specs/a.md'] },
+      { type: 'adr', heading: 'Project adr', tokens: 0, paths: [] },
+    ];
+    const skill = SkillContext.parse({ repo_id: REPO_ID, attached: [], total_tokens: 7, outline });
+    expect(skill.outline).toEqual(outline);
+    expect(ContextOutlineGroup.safeParse({ ...outline[0], tokens: 1.5 }).success).toBe(false);
+    expect(ContextOutlineGroup.safeParse({ type: 'x', heading: 'Project x', tokens: 1 }).success).toBe(false);
+  });
+
+  it('SPEC-03 AC-20 AC-21 rejects a SkillContext and an AgentContext without outline', () => {
+    expect(
+      SkillContext.safeParse({ repo_id: REPO_ID, attached: [], total_tokens: 0 }).success,
+    ).toBe(false);
+    expect(
+      AgentContext.safeParse({ repo_id: REPO_ID, attached: [], inherited: [], total_tokens: 0 }).success,
+    ).toBe(false);
+    expect(
+      AgentContext.safeParse({
+        repo_id: REPO_ID,
+        attached: [],
+        inherited: [],
+        total_tokens: 0,
+        outline: [],
+      }).success,
+    ).toBe(true);
   });
 
   it('requires a uuid repo_id in the query', () => {
@@ -137,6 +168,19 @@ describe('project context contracts', () => {
       const r = RunTrace.safeParse(base);
       expect(r.success).toBe(true);
       if (r.success) expect(r.data.specs_skipped).toBeUndefined();
+    });
+
+    it('SPEC-03 AC-18 still parses an old trace whose specs text has no group headings', () => {
+      const r = RunTrace.safeParse({
+        ...base,
+        prompt_assembly: {
+          system: 's',
+          user: 'u',
+          specs: '## Project context\nrule\n<untrusted source="docs/a.md">\nx\n</untrusted>',
+        },
+        specs_read: ['docs/a.md'],
+      });
+      expect(r.success).toBe(true);
     });
 
     it('parses skipped documents and rejects an unknown reason', () => {

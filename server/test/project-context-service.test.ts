@@ -280,6 +280,39 @@ describe('agent context', () => {
       { path: 'notes/zzz.md', type: null, tokens: null, status: 'missing' },
     ]);
     expect(ctx.total_tokens).toBe(0);
+    expect(ctx.outline).toEqual([]);
+  });
+
+  it('SPEC-03 AC-21 AC-1 AC-4 AC-5 AC-24 AC-23 outlines own and inherited ok documents in run order, path once, no missing, with no extra reads', async () => {
+    store.agent.set(`a1|${REPO}`, ['docs/a.md', 'docs/gone.md']);
+    store.skill.set(`s1|${REPO}`, ['docs/a.md', 'docs/b.md']);
+    store.skill.set(`s2|${REPO}`, ['specs/c.md', 'docs/b.md', 'docs/gone2.md']);
+    directory.links.set('a1', ['s1', 's2']);
+    const ctx = await service.getAgentContext(WS, 'a1', REPO);
+    expect(ctx.outline).toEqual([
+      { type: 'specs', heading: 'Project specifications', tokens: 1, paths: ['specs/c.md'] },
+      { type: 'docs', heading: 'Project docs', tokens: 4 + 2, paths: ['docs/a.md', 'docs/b.md'] },
+    ]);
+    expect(ctx.outline.reduce((s, g) => s + g.tokens, 0)).toBe(ctx.total_tokens);
+    expect([...reader.reads].sort()).toEqual(['docs/a.md', 'docs/b.md', 'docs/gone.md', 'docs/gone2.md', 'specs/c.md']);
+  });
+
+  it('SPEC-03 AC-26 outline headings and path order equal the documents a run collects', async () => {
+    store.agent.set(`a1|${REPO}`, ['docs/a.md']);
+    store.skill.set(`s1|${REPO}`, ['docs/b.md']);
+    store.skill.set(`s2|${REPO}`, ['specs/c.md']);
+    directory.links.set('a1', ['s1', 's2']);
+    const ctx = await service.getAgentContext(WS, 'a1', REPO);
+    const run = await service.collectForRun(WS, 'a1', REPO);
+    expect(ctx.outline.flatMap((g) => g.paths)).toEqual(run.documents.map((d) => d.path));
+  });
+
+  it('SPEC-03 AC-21 returns the outline from a save', async () => {
+    const saved = await service.saveAgentContext(WS, 'a1', { repo_id: REPO, paths: ['docs/b.md', 'specs/c.md'] });
+    expect(saved.outline.map((g) => [g.heading, g.paths])).toEqual([
+      ['Project specifications', ['specs/c.md']],
+      ['Project docs', ['docs/b.md']],
+    ]);
   });
 
   it('saves a list in the given order, returns the new context and keeps later saves (AC-32, AC-33, AC-38)', async () => {
@@ -337,7 +370,15 @@ describe('skill context', () => {
         { path: 'docs/gone.md', type: 'docs', tokens: null, status: 'missing' },
       ],
       total_tokens: 4,
+      outline: [{ type: 'docs', heading: 'Project docs', tokens: 4, paths: ['docs/a.md'] }],
     });
+  });
+
+  it('SPEC-03 AC-20 AC-25 returns the outline from a save and an empty one without a clone', async () => {
+    const saved = await service.saveSkillContext(WS, 's1', { repo_id: REPO, paths: ['docs/a.md'] });
+    expect(saved.outline).toEqual([{ type: 'docs', heading: 'Project docs', tokens: 4, paths: ['docs/a.md'] }]);
+    directory.clonePath = null;
+    expect((await service.getSkillContext(WS, 's1', REPO)).outline).toEqual([]);
   });
 
   it('saves, 422s for a bad new path and 404s for unknown ids (AC-12, AC-36)', async () => {
@@ -353,7 +394,7 @@ describe('skill context', () => {
 });
 
 describe('collectForRun', () => {
-  it('collects agent then skills in link order, first occurrence wins, with no size cap (AC-57, AC-66)', async () => {
+  it('SPEC-03 AC-4 AC-5 AC-1 groups by configured folder, keeps collection order inside a group and first occurrence, with no size cap', async () => {
     reader.addText('docs/a.md', 'a');
     reader.addText('docs/b.md', 'b'.repeat(50_000));
     reader.addText('specs/c.md', 'c');
@@ -363,11 +404,25 @@ describe('collectForRun', () => {
     directory.links.set('a1', ['s1', 's2']);
     const out = await service.collectForRun(WS, 'a1', REPO);
     expect(out.documents.map((d) => [d.path, d.tokens])).toEqual([
+      ['specs/c.md', 1],
       ['docs/b.md', 50_000],
       ['docs/a.md', 1],
-      ['specs/c.md', 1],
+    ]);
+    expect(out.documents.map((d) => [d.type, d.heading])).toEqual([
+      ['specs', 'Project specifications'],
+      ['docs', 'Project docs'],
+      ['docs', 'Project docs'],
     ]);
     expect(out.skipped).toEqual([]);
+  });
+
+  it('SPEC-03 AC-4 keeps skipped paths in collection order', async () => {
+    reader.addText('specs/c.md', 'c');
+    store.agent.set(`a1|${REPO}`, ['docs/none.md', 'src/out.md']);
+    store.skill.set(`s1|${REPO}`, ['specs/c.md', 'docs/none2.md']);
+    directory.links.set('a1', ['s1']);
+    const out = await service.collectForRun(WS, 'a1', REPO);
+    expect(out.skipped.map((s) => s.path)).toEqual(['docs/none.md', 'src/out.md', 'docs/none2.md']);
   });
 
   it('skips unreadable documents with a reason and keeps the rest (AC-59)', async () => {

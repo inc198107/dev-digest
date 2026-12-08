@@ -11,11 +11,15 @@ export interface RunContextDocument {
   path: string;
   text: string;
   tokens: number;
+  /** Configured folder name of the document (its type). */
+  type: string;
+  /** Trusted prompt heading of the type, e.g. "Project docs" (SPEC-03). */
+  heading: string;
 }
 
 /** What a run collects at its start: readable documents and the ones it skipped. */
 export interface RunProjectContext {
-  /** Documents in injection order (agent attachments, then skills in link order). */
+  /** Documents grouped by folder (SPEC-03) for runs; ascending by path for the repo collection. */
   documents: RunContextDocument[];
   skipped: SpecSkipped[];
 }

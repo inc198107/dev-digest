@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -235,6 +235,33 @@ d('project context routes (Postgres)', () => {
     expect(read.total_tokens).toBe(read.attached[0]!.tokens);
   });
 
+  it('SPEC-03 AC-20 AC-21 serializes the grouped outline in the PUT and GET bodies of agents and skills', async () => {
+    const O1 = 'docs/outline-1.md';
+    const O2 = 'docs/outline-2.md';
+    const O3 = 'Specs/outline-3.md';
+    for (const p of [O1, O2, O3]) await put(p, '# ' + p);
+    const agent = await newAgent('outline');
+    const put1 = (await putContext('agents', agent.id, [O2, O1, O3])).json() as AgentContext;
+    const read = (await getContextOf('agents', agent.id)).json() as AgentContext;
+    for (const body of [put1, read]) {
+      expect(body.outline.map((g) => [g.type, g.heading, g.paths])).toEqual([
+        ['specs', 'Project specifications', [O3]],
+        ['docs', 'Project docs', [O2, O1]],
+      ]);
+      expect(body.outline.reduce((s, g) => s + g.tokens, 0)).toBe(body.total_tokens);
+    }
+    const skill = await newSkill('outline');
+    const sPut = (await putContext('skills', skill.id, [O1])).json() as SkillContext;
+    const sRead = (await getContextOf('skills', skill.id)).json() as SkillContext;
+    for (const body of [sPut, sRead]) {
+      expect(body.outline).toEqual([{ type: 'docs', heading: 'Project docs', tokens: body.total_tokens, paths: [O1] }]);
+    }
+    const empty = (await putContext('skills', skill.id, [])).json() as SkillContext;
+    expect(empty.outline).toEqual([]);
+    await putContext('agents', agent.id, []);
+    for (const p of [O1, O2, O3]) await rm(join(cloneDir, ...p.split('/')));
+  });
+
   it('rejects a new bad path with 422 and leaves the list unchanged', async () => {
     const agent = await newAgent('bad');
     await putContext('agents', agent.id, [A]);
@@ -324,5 +351,93 @@ d('project context routes (Postgres)', () => {
     expect(await rowCount()).toBe(before - 1);
     expect((await app.inject({ method: 'DELETE', url: `/skills/${skill.id}` })).statusCode).toBe(200);
     expect(await rowCount()).toBe(before - 2);
+  });
+
+  describe('SPEC-04 rescan route', () => {
+    /**
+     * @param repo Repo id or any path segment.
+     * @returns The POST rescan response.
+     */
+    function rescan(repo = repoId) {
+      return app.inject({ method: 'POST', url: `/repos/${repo}/context/reindex` });
+    }
+
+    /**
+     * @param body A document list.
+     * @returns The list without its `generated_at` timestamp.
+     */
+    function withoutTime(body: ContextDocumentList): Omit<ContextDocumentList, 'generated_at'> {
+      const { generated_at: _ignored, ...rest } = body;
+      return rest;
+    }
+
+    it('SPEC-04 AC-1, AC-21: a file added to the clone shows up in the 200 response with tokens', async () => {
+      const rel = 'docs/rescan-new.md';
+      try {
+        await put(rel, '# New\nfresh rescan text');
+        const res = await rescan();
+        expect(res.statusCode).toBe(200);
+        const doc = (res.json() as ContextDocumentList).documents.find((x) => x.path === rel);
+        expect(doc).toMatchObject({ path: rel, type: 'docs', status: 'ok' });
+        expect(doc!.tokens).toBeGreaterThan(0);
+      } finally {
+        await rm(join(cloneDir, 'docs', 'rescan-new.md'), { force: true });
+      }
+    });
+
+    it('SPEC-04 AC-3: the POST body equals the GET body except generated_at', async () => {
+      const get = await list();
+      const post = await rescan();
+      expect(post.statusCode).toBe(200);
+      expect(withoutTime(post.json() as ContextDocumentList)).toEqual(withoutTime(get));
+    });
+
+    it('SPEC-04 AC-5: a rescan leaves attachment rows, versions and the file on disk unchanged', async () => {
+      const agent = await newAgent('rescan');
+      const skill = await newSkill('rescan');
+      expect((await putContext('agents', agent.id, [A])).statusCode).toBe(200);
+      expect((await putContext('skills', skill.id, [A])).statusCode).toBe(200);
+      const rowsBefore = await rowCount();
+      const agentBefore = (await app.inject({ method: 'GET', url: `/agents/${agent.id}` })).json() as { version: number };
+      const skillBefore = (await app.inject({ method: 'GET', url: `/skills/${skill.id}` })).json() as { version: number };
+      const diskBefore = await readFile(join(cloneDir, ...A.split('/')), 'utf8');
+
+      expect((await rescan()).statusCode).toBe(200);
+
+      expect(await rowCount()).toBe(rowsBefore);
+      const agentAfter = (await app.inject({ method: 'GET', url: `/agents/${agent.id}` })).json() as { version: number };
+      const skillAfter = (await app.inject({ method: 'GET', url: `/skills/${skill.id}` })).json() as { version: number };
+      expect(agentAfter.version).toBe(agentBefore.version);
+      expect(skillAfter.version).toBe(skillBefore.version);
+      expect(await readFile(join(cloneDir, ...A.split('/')), 'utf8')).toBe(diskBefore);
+    });
+
+    it('SPEC-04 AC-8: a repo without a clone answers no_clone with an empty list', async () => {
+      const res = await rescan(seedRepoId);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ state: 'no_clone', documents: [], truncated: false, total_tokens: 0 });
+    });
+
+    it('SPEC-04 AC-9: a repo of another workspace and an unknown repo answer 404 not_found', async () => {
+      const [ws2] = await pg.handle.db.insert(t.workspaces).values({ name: 'other-rescan' }).returning();
+      const [repo2] = await pg.handle.db
+        .insert(t.repos)
+        .values({ workspaceId: ws2!.id, owner: 'x', name: 'rescan', fullName: 'x/rescan', clonePath: cloneDir })
+        .returning();
+      for (const id of [repo2!.id, '00000000-0000-4000-8000-000000000000']) {
+        const res = await rescan(id);
+        expect(res.statusCode, id).toBe(404);
+        const error = (res.json() as { error: { code: string; message: string } }).error;
+        expect(error.code).toBe('not_found');
+        expect(typeof error.message).toBe('string');
+        expect(error.message.length).toBeGreaterThan(0);
+      }
+    });
+
+    it('SPEC-04 AC-10: a malformed repo id answers 422 validation_error', async () => {
+      const res = await rescan('not-a-uuid');
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error.code).toBe('validation_error');
+    });
   });
 });

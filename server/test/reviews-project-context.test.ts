@@ -3,7 +3,7 @@ import { ReviewRunExecutor } from '../src/modules/reviews/run-executor.js';
 import type { Container } from '../src/platform/container.js';
 import type { ReviewRepository } from '../src/modules/reviews/repository.js';
 import type { RunProjectContext } from '../src/modules/project-context/types.js';
-import type { RunTrace } from '@devdigest/shared';
+import { RunTrace } from '@devdigest/shared';
 import { RunBus } from '../src/platform/sse.js';
 import { MockLLMProvider } from '../src/adapters/mocks.js';
 
@@ -108,11 +108,64 @@ function userMessage(h: Harness): string {
 }
 
 const docs: RunProjectContext = {
-  documents: [{ path: 'docs/rules.md', text: 'Always validate input.', tokens: 12 }],
+  documents: [{ path: 'docs/rules.md', text: 'Always validate input.', tokens: 12, type: 'docs', heading: 'Project docs' }],
   skipped: [{ path: 'docs/gone.md', reason: 'missing' }],
 };
 
+const twoTypes: RunProjectContext = {
+  documents: [
+    { path: 'specs/s.md', text: 'Spec text.', tokens: 3, type: 'specs', heading: 'Project specifications' },
+    { path: 'docs/b.md', text: 'Doc B.', tokens: 2, type: 'docs', heading: 'Project docs' },
+    { path: 'docs/a.md', text: 'Doc A.', tokens: 2, type: 'docs', heading: 'Project docs' },
+  ],
+  skipped: [],
+};
+
+/** Source labels of the untrusted blocks of a text, in order. */
+function labelsOf(text: string): string[] {
+  return [...text.matchAll(/<untrusted source="([^"]*)">/g)].map((m) => m[1] as string);
+}
+
 describe('review run project context', () => {
+  it('SPEC-03 AC-8 AC-15 AC-16 AC-17 writes group headings in input order and specs_read in the section order', async () => {
+    const h = harness(twoTypes);
+    await h.run();
+    const user = userMessage(h);
+    expect(user.match(/^### .*$/gm)).toEqual(['### Project specifications', '### Project docs']);
+    expect(user.indexOf('### Project specifications')).toBeLessThan(user.indexOf('<untrusted source="specs/s.md">'));
+    expect(user.indexOf('### Project docs')).toBeLessThan(user.indexOf('<untrusted source="docs/b.md">'));
+    const trace = h.traces[0]!;
+    const specs = trace.prompt_assembly.specs as string;
+    expect(specs.match(/^### .*$/gm)).toEqual(['### Project specifications', '### Project docs']);
+    expect(labelsOf(specs)).toEqual(['specs/s.md', 'docs/b.md', 'docs/a.md']);
+    expect(trace.specs_read).toEqual(labelsOf(specs));
+    expect(trace.prompt_assembly.sections?.filter((s) => s.name === 'Project context')).toHaveLength(1);
+  });
+
+  it('SPEC-03 AC-14 adds no section and no heading lines without documents', async () => {
+    const h = harness({ documents: [], skipped: [] });
+    await h.run();
+    const user = userMessage(h);
+    expect(user).not.toContain('## Project context');
+    expect(user).not.toMatch(/^### /m);
+  });
+
+  it('SPEC-03 AC-12 makes one structured call with and without grouped documents', async () => {
+    const withDocs = harness(twoTypes);
+    const without = harness({ documents: [], skipped: [] });
+    await withDocs.run();
+    await without.run();
+    const count = (h: Harness) => h.llm.calls.filter((c) => c.method === 'completeStructured').length;
+    expect(count(withDocs)).toBe(1);
+    expect(count(without)).toBe(1);
+  });
+
+  it('SPEC-03 AC-18 keeps the RunTrace shape valid', async () => {
+    const h = harness(twoTypes);
+    await h.run();
+    expect(RunTrace.safeParse(h.traces[0]).success).toBe(true);
+  });
+
   it('injects the framing and the wrapped document (AC-61)', async () => {
     const h = harness(docs);
     await h.run();
@@ -174,12 +227,12 @@ describe('review run project context', () => {
 
   it('ignores attachment edits made after collect returned (AC-68)', async () => {
     const source: RunProjectContext = {
-      documents: [{ path: 'docs/rules.md', text: 'Always validate input.', tokens: 12 }],
+      documents: [{ path: 'docs/rules.md', text: 'Always validate input.', tokens: 12, type: 'docs', heading: 'Project docs' }],
       skipped: [],
     };
     const h = harness(source, true, () => {
       source.documents[0]!.text = 'EDITED AFTER COLLECT';
-      source.documents.push({ path: 'docs/new.md', text: 'ADDED AFTER COLLECT', tokens: 5 });
+      source.documents.push({ path: 'docs/new.md', text: 'ADDED AFTER COLLECT', tokens: 5, type: 'docs', heading: 'Project docs' });
     });
     await h.run();
     const user = userMessage(h);
@@ -193,8 +246,8 @@ describe('review run project context', () => {
   it('injects every document even above 4000 tokens (AC-66)', async () => {
     const big: RunProjectContext = {
       documents: [
-        { path: 'a.md', text: 'AAA', tokens: 3000 },
-        { path: 'b.md', text: 'BBB', tokens: 3000 },
+        { path: 'a.md', text: 'AAA', tokens: 3000, type: 'docs', heading: 'Project docs' },
+        { path: 'b.md', text: 'BBB', tokens: 3000, type: 'docs', heading: 'Project docs' },
       ],
       skipped: [],
     };

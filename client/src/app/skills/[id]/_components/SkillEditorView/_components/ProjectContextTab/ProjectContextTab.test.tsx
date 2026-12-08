@@ -46,6 +46,7 @@ const SKILL_CTX: SkillContext = {
   repo_id: REPO,
   total_tokens: 950,
   attached: [{ path: "docs/b.md", type: "docs", tokens: 950, status: "ok" }],
+  outline: [{ type: "docs", heading: "Project docs", tokens: 950, paths: ["docs/b.md"] }],
 };
 
 const requested: string[] = [];

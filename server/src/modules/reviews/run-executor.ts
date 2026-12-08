@@ -291,8 +291,13 @@ export class ReviewRunExecutor {
         ...(intent ? { intent } : {}),
         /** Skill blocks go under `## Skills / rules` (user message); omitted when none. */
         ...(skillBlocks.length > 0 ? { skills: skillBlocks.map((b) => b.text) } : {}),
-        /** Project context documents, in collection order; the section is omitted when none. */
-        ...(docs.length > 0 ? { specs: docs.map((d) => ({ path: d.path, text: d.text })) } : {}),
+        /**
+         * Project context documents, already grouped by folder (SPEC-03); the engine renders them
+         * in this order. The section is omitted when none.
+         */
+        ...(docs.length > 0
+          ? { specs: docs.map((d) => ({ path: d.path, text: d.text, group: { type: d.type, heading: d.heading } })) }
+          : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),

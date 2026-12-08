@@ -17,6 +17,10 @@
     "total": "≈ {tokens} tokens",
     "overCap": "over {cap} soft cap"
   },
+  "preview": {
+    "label": "Serializes as",
+    "groupTokens": "≈ {tokens} tokens"
+  },
   "row": {
     "attach": "Attach {path}",
     "preview": "Preview",

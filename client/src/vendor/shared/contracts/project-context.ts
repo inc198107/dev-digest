@@ -78,12 +78,25 @@ export const InheritedContextAttachment = ContextAttachment.extend({
 });
 export type InheritedContextAttachment = z.infer<typeof InheritedContextAttachment>;
 
+/**
+ * One group of the "Serializes as" outline (SPEC-03): the documents of one type, in the order a
+ * review run places them under their `### <heading>` line. `tokens` is the group subtotal.
+ */
+export const ContextOutlineGroup = z.object({
+  type: z.string(),
+  heading: z.string(),
+  tokens: z.number().int(),
+  paths: z.array(z.string()),
+});
+export type ContextOutlineGroup = z.infer<typeof ContextOutlineGroup>;
+
 /** Agent attachments for one repo: own list plus those inherited from enabled skills. */
 export const AgentContext = z.object({
   repo_id: z.string(),
   attached: z.array(ContextAttachment),
   inherited: z.array(InheritedContextAttachment),
   total_tokens: z.number().int(),
+  outline: z.array(ContextOutlineGroup),
 });
 export type AgentContext = z.infer<typeof AgentContext>;
 
@@ -92,6 +105,7 @@ export const SkillContext = z.object({
   repo_id: z.string(),
   attached: z.array(ContextAttachment),
   total_tokens: z.number().int(),
+  outline: z.array(ContextOutlineGroup),
 });
 export type SkillContext = z.infer<typeof SkillContext>;
 

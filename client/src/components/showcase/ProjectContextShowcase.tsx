@@ -35,6 +35,7 @@ const AGENT_CONTEXT: AgentContext = {
   total_tokens: 800,
   attached: [{ path: DOC_PATH, type: "docs", tokens: 800, status: "ok" }],
   inherited: [],
+  outline: [{ type: "docs", heading: "Project docs", tokens: 800, paths: [DOC_PATH] }],
 };
 
 const DOCUMENT: ContextDocumentText = {

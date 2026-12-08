@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { LLMProvider, StructuredResult } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
-import { reviewPullRequest } from '../src/index.js';
+import { reviewPullRequest, type ProjectContextDocument } from '../src/index.js';
 
 /**
  * Engine-level test for reviewPullRequest (the core lifted out of the server's
@@ -136,7 +136,7 @@ describe('reviewPullRequest (engine)', () => {
     expect(seen.every((s) => s === 'sess-abc')).toBe(true);
   });
 
-  it('map-reduce: same number of LLM calls with and without documents, each call carries the section', async () => {
+  it('SPEC-03 AC-12 AC-13 map-reduce: same number of LLM calls with and without documents, each call carries the same grouped section', async () => {
     const raw =
       'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,1 +1,2 @@\n x\n+a1\n' +
       'diff --git a/src/b.ts b/src/b.ts\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1,1 +1,2 @@\n y\n+b1';
@@ -144,7 +144,7 @@ describe('reviewPullRequest (engine)', () => {
     expect(diff.files.length).toBe(2);
     const clean = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
 
-    const run = async (specs?: { path: string; text: string }[]) => {
+    const run = async (specs?: ProjectContextDocument[]) => {
       const llm = new MockLLMProvider('openai', { structured: clean });
       const outcome = await reviewPullRequest({
         systemPrompt: 's',
@@ -162,12 +162,25 @@ describe('reviewPullRequest (engine)', () => {
     };
 
     const without = await run();
-    const withDocs = await run([{ path: 'docs/a.md', text: 'Rule A' }]);
+    const withDocs = await run([
+      { path: 'specs/s.md', text: 'Rule S', group: { type: 'specs', heading: 'Project specifications' } },
+      { path: 'docs/a.md', text: 'Rule A', group: { type: 'docs', heading: 'Project docs' } },
+    ]);
     expect(without.outcome.mode).toBe('map-reduce');
     expect(withDocs.outcome.mode).toBe('map-reduce');
     expect(withDocs.users.length).toBe(2);
     expect(withDocs.users.length).toBe(without.users.length);
     for (const u of withDocs.users) expect(u).toContain('## Project context');
     for (const u of without.users) expect(u).not.toContain('## Project context');
+
+    const sectionOf = (u: string) => {
+      const start = u.indexOf('## Project context');
+      const end = u.indexOf('\n\n## ', start);
+      return u.slice(start, end === -1 ? undefined : end);
+    };
+    const sections = withDocs.users.map(sectionOf);
+    expect(new Set(sections).size).toBe(1);
+    const headings = sections[0]!.match(/^### .*$/gm);
+    expect(headings).toEqual(['### Project specifications', '### Project docs']);
   });
 });

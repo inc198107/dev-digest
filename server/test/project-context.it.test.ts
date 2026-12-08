@@ -235,6 +235,33 @@ d('project context routes (Postgres)', () => {
     expect(read.total_tokens).toBe(read.attached[0]!.tokens);
   });
 
+  it('SPEC-03 AC-20 AC-21 serializes the grouped outline in the PUT and GET bodies of agents and skills', async () => {
+    const O1 = 'docs/outline-1.md';
+    const O2 = 'docs/outline-2.md';
+    const O3 = 'Specs/outline-3.md';
+    for (const p of [O1, O2, O3]) await put(p, '# ' + p);
+    const agent = await newAgent('outline');
+    const put1 = (await putContext('agents', agent.id, [O2, O1, O3])).json() as AgentContext;
+    const read = (await getContextOf('agents', agent.id)).json() as AgentContext;
+    for (const body of [put1, read]) {
+      expect(body.outline.map((g) => [g.type, g.heading, g.paths])).toEqual([
+        ['specs', 'Project specifications', [O3]],
+        ['docs', 'Project docs', [O2, O1]],
+      ]);
+      expect(body.outline.reduce((s, g) => s + g.tokens, 0)).toBe(body.total_tokens);
+    }
+    const skill = await newSkill('outline');
+    const sPut = (await putContext('skills', skill.id, [O1])).json() as SkillContext;
+    const sRead = (await getContextOf('skills', skill.id)).json() as SkillContext;
+    for (const body of [sPut, sRead]) {
+      expect(body.outline).toEqual([{ type: 'docs', heading: 'Project docs', tokens: body.total_tokens, paths: [O1] }]);
+    }
+    const empty = (await putContext('skills', skill.id, [])).json() as SkillContext;
+    expect(empty.outline).toEqual([]);
+    await putContext('agents', agent.id, []);
+    for (const p of [O1, O2, O3]) await rm(join(cloneDir, ...p.split('/')));
+  });
+
   it('rejects a new bad path with 422 and leaves the list unchanged', async () => {
     const agent = await newAgent('bad');
     await putContext('agents', agent.id, [A]);

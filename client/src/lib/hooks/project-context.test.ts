@@ -16,7 +16,7 @@ import {
 const REPO = "11111111-1111-4111-8111-111111111111";
 const AGENT = "agent-1";
 
-const EMPTY: AgentContext = { repo_id: REPO, attached: [], inherited: [], total_tokens: 0 };
+const EMPTY: AgentContext = { repo_id: REPO, attached: [], inherited: [], total_tokens: 0, outline: [] };
 
 /**
  * @param paths Attached paths.
@@ -28,6 +28,8 @@ function contextOf(paths: string[]): AgentContext {
     attached: paths.map((path) => ({ path, type: "docs", tokens: 100, status: "ok" as const })),
     inherited: [],
     total_tokens: paths.length * 100,
+    outline:
+      paths.length === 0 ? [] : [{ type: "docs", heading: "Project docs", tokens: paths.length * 100, paths }],
   };
 }
 

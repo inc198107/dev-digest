@@ -44,6 +44,7 @@ const AGENT_CTX: AgentContext = {
     { path: "docs/gone.md", type: null, tokens: null, status: "missing" },
   ],
   inherited: [{ path: "docs/inh.md", type: "docs", tokens: 300, status: "ok", skill_id: "s1", skill_name: "security" }],
+  outline: [{ type: "docs", heading: "Project docs", tokens: 1250, paths: ["docs/b.md", "docs/inh.md"] }],
 };
 
 interface Call {
@@ -443,5 +444,138 @@ describe("ContextAttachPanel rescan", () => {
       expect(screen.queryByText(/Document list updated/)).not.toBeInTheDocument();
     }
     expect(mutationErrors).toHaveLength(4);
+  });
+});
+
+const REPO2 = "22222222-2222-4222-8222-222222222222";
+const SERIALIZES_AS = { name: "Serializes as" };
+
+describe("ContextAttachPanel Serializes as", () => {
+  it("SPEC-03 AC-28 AC-36: shows the agent block after the inherited region and keeps it while searching", async () => {
+    const user = renderPanel();
+    const block = await screen.findByRole("region", SERIALIZES_AS);
+    const inherited = screen.getByRole("region", { name: "Inherited from skills" });
+    expect(inherited.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(block).getByText("### Project docs")).toBeInTheDocument();
+    expect(within(block).getByText("- docs/inh.md")).toBeInTheDocument();
+    const before = block.textContent;
+
+    await user.type(screen.getByRole("textbox", { name: "Search documents" }), "zzz-no-match");
+    expect(await screen.findByText("No documents match your search.")).toBeInTheDocument();
+    expect(screen.getByRole("region", SERIALIZES_AS).textContent).toBe(before);
+  });
+
+  it("SPEC-03 AC-27: shows the block on the skill tab", async () => {
+    handlers[`GET /skills/${AGENT}/context?repo_id=${REPO}`] = () =>
+      json(200, {
+        repo_id: REPO,
+        total_tokens: 600,
+        attached: [{ path: "specs/s.md", type: "specs", tokens: 600, status: "ok" }],
+        outline: [{ type: "specs", heading: "Project specifications", tokens: 600, paths: ["specs/s.md"] }],
+      });
+    renderPanel("skill");
+    const block = await screen.findByRole("region", SERIALIZES_AS);
+    expect(within(block).getByText("### Project specifications")).toBeInTheDocument();
+    expect(within(block).getByText("- specs/s.md")).toBeInTheDocument();
+  });
+
+  it("SPEC-03 AC-33: has no block while the attachments load or when the list or the attachments fail", async () => {
+    const gate = holdRoute(`GET /agents/${AGENT}/context?repo_id=${REPO}`);
+    renderPanel();
+    expect(await screen.findByRole("status", { name: "Loading documents…" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", SERIALIZES_AS)).not.toBeInTheDocument();
+    gate.release(200, AGENT_CTX);
+    expect(await screen.findByRole("region", SERIALIZES_AS)).toBeInTheDocument();
+    cleanup();
+
+    handlers[`GET /agents/${AGENT}/context?repo_id=${REPO}`] = () => json(500, { error: { code: "internal", message: "boom" } });
+    renderPanel();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("region", SERIALIZES_AS)).not.toBeInTheDocument();
+    cleanup();
+
+    handlers[`GET /agents/${AGENT}/context?repo_id=${REPO}`] = () => json(200, AGENT_CTX);
+    handlers[`GET /repos/${REPO}/context`] = () => json(500, { error: { code: "internal", message: "boom" } });
+    renderPanel();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("region", SERIALIZES_AS)).not.toBeInTheDocument();
+  });
+
+  it("SPEC-03 AC-34: keeps the old outline until the save answers, then shows the outline of the response", async () => {
+    const put = holdRoute(`PUT /agents/${AGENT}/context`);
+    const user = renderPanel();
+    const box = await screen.findByRole("checkbox", { name: "Attach docs/a.md" });
+    expect(within(screen.getByRole("region", SERIALIZES_AS)).getByText("≈ 1.3K tokens")).toBeInTheDocument();
+
+    await user.click(box);
+    expect(within(screen.getByRole("region", SERIALIZES_AS)).getByText("≈ 1.3K tokens")).toBeInTheDocument();
+    put.release(200, {
+      ...AGENT_CTX,
+      outline: [{ type: "docs", heading: "Project docs", tokens: 2000, paths: ["docs/b.md", "docs/a.md", "docs/inh.md"] }],
+    });
+    expect(await within(screen.getByRole("region", SERIALIZES_AS)).findByText("≈ 2K tokens")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", SERIALIZES_AS)).getByText("- docs/a.md")).toBeInTheDocument();
+  });
+
+  it("SPEC-03 AC-34: after two quick saves the block shows the outline of the second response", async () => {
+    const put = holdRoute(`PUT /agents/${AGENT}/context`);
+    const user = renderPanel();
+    await user.click(await screen.findByRole("checkbox", { name: "Attach docs/a.md" }));
+    await user.click(screen.getByRole("button", { name: "Detach docs/gone.md" }));
+
+    put.release(200, {
+      ...AGENT_CTX,
+      outline: [{ type: "docs", heading: "Project docs", tokens: 3000, paths: ["docs/first.md"] }],
+    });
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2));
+    expect(within(screen.getByRole("region", SERIALIZES_AS)).queryByText("≈ 3K tokens")).not.toBeInTheDocument();
+
+    put.release(200, {
+      ...AGENT_CTX,
+      outline: [{ type: "docs", heading: "Project docs", tokens: 5000, paths: ["docs/second.md"] }],
+    });
+    expect(await within(screen.getByRole("region", SERIALIZES_AS)).findByText("≈ 5K tokens")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", SERIALIZES_AS)).queryByText("≈ 3K tokens")).not.toBeInTheDocument();
+  });
+
+  it("SPEC-03 AC-35: keeps the previous outline when the save is rejected", async () => {
+    const put = holdRoute(`PUT /agents/${AGENT}/context`);
+    const user = renderPanel();
+    const box = await screen.findByRole("checkbox", { name: "Attach docs/a.md" });
+    const before = screen.getByRole("region", SERIALIZES_AS).textContent;
+
+    await user.click(box);
+    put.release(422, { error: { code: "validation_error", message: "docs/a.md is not readable" } });
+    await waitFor(() => expect(mutationErrors).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Attach docs/a.md" })).not.toBeChecked());
+    expect(screen.getByRole("region", SERIALIZES_AS).textContent).toBe(before);
+  });
+
+  it("SPEC-03 AC-37: shows the outline of the repository chosen in the selector", async () => {
+    repoState.repos = [
+      { id: REPO, full_name: "acme/payments-api" },
+      { id: REPO2, full_name: "acme/other" },
+    ];
+    handlers[`GET /repos/${REPO2}/context`] = () =>
+      json(200, { ...LIST, documents: [{ path: "adr/0001.md", type: "adr", tokens: 40, status: "ok", used_by_agents: 0 }] });
+    handlers[`GET /agents/${AGENT}/context?repo_id=${REPO2}`] = () =>
+      json(200, {
+        repo_id: REPO2,
+        total_tokens: 40,
+        attached: [{ path: "adr/0001.md", type: "adr", tokens: 40, status: "ok" }],
+        inherited: [],
+        outline: [{ type: "adr", heading: "Project adr", tokens: 40, paths: ["adr/0001.md"] }],
+      });
+    const user = renderPanel();
+    await screen.findByRole("region", SERIALIZES_AS);
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Repository" }), REPO2);
+    const block = await waitFor(() => {
+      const region = screen.getByRole("region", SERIALIZES_AS);
+      expect(within(region).getByText("### Project adr")).toBeInTheDocument();
+      return region;
+    });
+    expect(within(block).queryByText("### Project docs")).not.toBeInTheDocument();
+    expect(within(block).getByText("- adr/0001.md")).toBeInTheDocument();
   });
 });

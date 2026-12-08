@@ -3,8 +3,11 @@ import {
   collectInjection,
   comparePaths,
   contextTypeOf,
+  groupByFolder,
+  groupHeadingOf,
   inheritedFor,
   newlyAdded,
+  outlineOf,
   skipReasonOf,
   totalTokens,
   usedByCounts,
@@ -142,5 +145,95 @@ describe('skipReasonOf (AC-70)', () => {
     expect(skipReasonOf('missing')).toBe('missing');
     expect(skipReasonOf('no_clone')).toBe('no_clone');
     expect(skipReasonOf('not_allowed')).toBe('not_allowed');
+  });
+});
+
+describe('groupHeadingOf', () => {
+  it('SPEC-03 AC-2 maps specs, docs and insights to fixed headings without regard to case', () => {
+    expect(groupHeadingOf('specs')).toBe('Project specifications');
+    expect(groupHeadingOf('Specs')).toBe('Project specifications');
+    expect(groupHeadingOf('DOCS')).toBe('Project docs');
+    expect(groupHeadingOf('insights')).toBe('Project insights');
+  });
+
+  it('SPEC-03 AC-3 AC-10 builds "Project X" from the configured spelling for any other type', () => {
+    expect(groupHeadingOf('adr')).toBe('Project adr');
+    expect(groupHeadingOf('ADR')).toBe('Project ADR');
+    expect(groupHeadingOf('specifications')).toBe('Project specifications');
+    expect(groupHeadingOf('constructor')).toBe('Project constructor');
+  });
+});
+
+describe('groupByFolder', () => {
+  const item = (path: string, type: string) => ({ path, type });
+
+  it('SPEC-03 AC-4 orders groups by the configured folders', () => {
+    const groups = groupByFolder([item('specs/a.md', 'specs'), item('adr/x.md', 'adr')], ['adr', 'specs']);
+    expect(groups.map((g) => [g.type, g.heading])).toEqual([
+      ['adr', 'Project adr'],
+      ['specs', 'Project specifications'],
+    ]);
+  });
+
+  it('SPEC-03 AC-5 keeps input order inside a group', () => {
+    const groups = groupByFolder(
+      [item('docs/b.md', 'docs'), item('specs/s.md', 'specs'), item('docs/a.md', 'docs')],
+      FOLDERS,
+    );
+    expect(groups.map((g) => g.items.map((i) => i.path))).toEqual([['specs/s.md'], ['docs/b.md', 'docs/a.md']]);
+  });
+
+  it('SPEC-03 AC-6 emits no empty groups', () => {
+    expect(groupByFolder([item('docs/a.md', 'docs')], FOLDERS).map((g) => g.type)).toEqual(['docs']);
+    expect(groupByFolder([], FOLDERS)).toEqual([]);
+  });
+
+  it('SPEC-03 AC-10 keeps specs and specifications as two groups with the same heading, and puts an unconfigured type last', () => {
+    const groups = groupByFolder(
+      [item('x/a.md', 'other'), item('specifications/b.md', 'specifications'), item('specs/a.md', 'specs')],
+      ['specs', 'specifications'],
+    );
+    expect(groups.map((g) => [g.type, g.heading])).toEqual([
+      ['specs', 'Project specifications'],
+      ['specifications', 'Project specifications'],
+      ['other', 'Project other'],
+    ]);
+  });
+});
+
+describe('outlineOf', () => {
+  const ok = (path: string, type: string, tokens: number | null) => ({ path, type, tokens, status: 'ok' as const });
+
+  it('SPEC-03 AC-22 AC-23 groups ok entries with a token subtotal and ordered paths, each path once', () => {
+    const out = outlineOf(
+      [ok('docs/b.md', 'docs', 2), ok('specs/a.md', 'specs', 5), ok('docs/b.md', 'docs', 2), ok('docs/c.md', 'docs', 3)],
+      FOLDERS,
+    );
+    expect(out).toEqual([
+      { type: 'specs', heading: 'Project specifications', tokens: 5, paths: ['specs/a.md'] },
+      { type: 'docs', heading: 'Project docs', tokens: 5, paths: ['docs/b.md', 'docs/c.md'] },
+    ]);
+  });
+
+  it('SPEC-03 AC-24 leaves missing attachments out', () => {
+    const out = outlineOf(
+      [
+        { path: 'docs/gone.md', type: 'docs', tokens: null, status: 'missing' },
+        { path: 'notes/z.md', type: null, tokens: null, status: 'missing' },
+        ok('docs/a.md', 'docs', 1),
+      ],
+      FOLDERS,
+    );
+    expect(out.map((g) => g.paths)).toEqual([['docs/a.md']]);
+  });
+
+  it('SPEC-03 AC-25 is empty with no ok entries', () => {
+    expect(outlineOf([], FOLDERS)).toEqual([]);
+    expect(outlineOf([{ path: 'docs/a.md', type: 'docs', tokens: null, status: 'missing' }], FOLDERS)).toEqual([]);
+  });
+
+  it('SPEC-03 AC-10 derives the heading from the configured type, not from the path spelling', () => {
+    const out = outlineOf([ok('Specs/a.md', 'specs', 1)], FOLDERS);
+    expect(out[0]?.heading).toBe('Project specifications');
   });
 });

@@ -18,6 +18,7 @@ export {
   OUTPUT_LANGUAGE_RULE,
   type PromptParts,
   type ProjectContextDocument,
+  type ProjectContextGroup,
   type AssembledPrompt,
 } from './prompt.js';
 

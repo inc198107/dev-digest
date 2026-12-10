@@ -32,15 +32,13 @@ export const cases: SkillCase[] = [
       "the test file enables fake timers (vi.useFakeTimers) and then sets the system time (vi.setSystemTime)",
       "the test file pins the clock to a fixed literal date (an ISO date string, Date.UTC or an epoch number)",
       "the test file calls vi.useRealTimers() inside an afterEach or afterAll hook",
-      "the test file never calls Date.now(), new Date() without arguments, or Math.random()",
       "the test file uses neither toMatchSnapshot() nor toMatchInlineSnapshot()",
       "every expect(...) statement in the test file has a comment on the line directly above it",
-      "the test file checks the exact boundary: isExpired returns true when the clock is exactly at expiresAt",
     ],
     /**
-     * One miss out of 7 is tolerated. The no-`Date.now()` practice is an absence the verbatim-quote
-     * judge cannot cite, and the boundary practice is test design rather than a skill rule, so a
-     * 1.0 gate turned on judge noise. The stale-review case below keeps 1.0 for the skill's rules.
+     * Only skill-rule practices the verbatim-quote judge can cite. "Never calls Date.now()" (an
+     * absence, so nothing to quote) and "checks the exact expiresAt boundary" (test design, not a
+     * skill rule) stay in the Skill Creator suite under `.claude/skills/unit-testing/evals/`.
      */
     threshold: 0.85,
   },

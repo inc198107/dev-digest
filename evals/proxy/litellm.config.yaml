@@ -26,7 +26,8 @@ litellm_settings:
   drop_params: true
 
 general_settings:
-  # No master_key on purpose: this is an ephemeral local/CI gateway. It runs in "no-auth" mode,
-  # so the bearer token the SDK forwards (ANTHROPIC_AUTH_TOKEN=OPENROUTER_API_KEY) is ignored and
-  # the proxy authenticates to OpenRouter with OPENROUTER_API_KEY from its own environment.
-  # Do NOT expose this port publicly.
+  # The master key comes from LITELLM_MASTER_KEY (set in docker-compose.yml to OPENROUTER_API_KEY).
+  # Current LiteLLM images refuse to start without one. Clients need no change: the Agent SDK sends
+  # ANTHROPIC_AUTH_TOKEN=OPENROUTER_API_KEY and the judge's OpenAI client sends OPENROUTER_API_KEY, so
+  # the bearer they already forward matches the key. The proxy authenticates to OpenRouter with
+  # OPENROUTER_API_KEY from its own environment. Do NOT expose this port publicly.

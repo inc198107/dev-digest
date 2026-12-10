@@ -4,10 +4,14 @@
 #  - changes:  evals/scripts/ci-detect.mjs maps the changed files onto eval suites (skills and
 #              agents that have evals; whether the workflow tier must run).
 #  - skills:   content tier, one matrix entry per changed skill. deepseek/deepseek-chat. Blocks the PR.
-#  - agents:   tool tier, one matrix entry per changed agent. anthropic/claude-haiku-4.5 through
-#              OpenRouter's Anthropic-compatible endpoint (no proxy needed). Blocks the PR.
+#  - agents:   tool tier, one matrix entry per changed agent. openai/gpt-6-luna. Blocks the PR.
 #  - workflow: live harness (dispatch, skill activation, CLAUDE.md). Same model. Model-dependent,
 #              so a failure is reported but never blocks the PR.
+#
+# The tool tiers run inside the Claude Agent SDK, which speaks only the Anthropic Messages API, and
+# OpenRouter serves that API for anthropic/* models only. For a non-Anthropic model these jobs start
+# the bundled LiteLLM proxy (evals/proxy/) on :4000 and point OPENROUTER_BASE_URL at it; the proxy
+# translates for the SDK and also serves the judge's OpenAI-format calls.
 #
 # Needs the OPENROUTER_API_KEY Actions secret. Manual runs (workflow_dispatch) treat every tracked
 # harness file as changed, so every suite that has evals runs.
@@ -124,8 +128,9 @@ jobs:
     env:
       EVAL_BACKEND: openrouter
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      EVAL_MODEL: anthropic/claude-haiku-4.5
-      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+      OPENROUTER_BASE_URL: http://localhost:4000
+      EVAL_MODEL: openai/gpt-6-luna
+      EVAL_JUDGE_MODEL: openai/gpt-6-luna
       SUITE: ${{ matrix.name }}
     defaults:
       run:
@@ -153,6 +158,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
 
+      # LiteLLM proxy for the non-Anthropic model; reads OPENROUTER_API_KEY from the job env.
+      - name: Start the LiteLLM proxy
+        run: pnpm proxy:up
+
       - name: Run agent evals
         run: pnpm exec vitest run "agents/$SUITE/"
 
@@ -165,6 +174,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Proxy logs
+        if: failure()
+        run: docker compose -f proxy/docker-compose.yml logs --tail 100
+
+      - name: Stop the LiteLLM proxy
+        if: always()
+        run: pnpm proxy:down
+
   workflow:
     name: workflow evals (informational)
     needs: changes
@@ -175,8 +192,9 @@ jobs:
     env:
       EVAL_BACKEND: openrouter
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      EVAL_MODEL: anthropic/claude-haiku-4.5
-      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+      OPENROUTER_BASE_URL: http://localhost:4000
+      EVAL_MODEL: openai/gpt-6-luna
+      EVAL_JUDGE_MODEL: openai/gpt-6-luna
     defaults:
       run:
         working-directory: evals
@@ -195,6 +213,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # LiteLLM proxy for the non-Anthropic model; reads OPENROUTER_API_KEY from the job env.
+      - name: Start the LiteLLM proxy
+        run: pnpm proxy:up
+
       - name: Run workflow evals
         run: pnpm exec vitest run workflow/
 
@@ -206,3 +228,11 @@ jobs:
           path: evals/results/outputs/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Proxy logs
+        if: failure()
+        run: docker compose -f proxy/docker-compose.yml logs --tail 100
+
+      - name: Stop the LiteLLM proxy
+        if: always()
+        run: pnpm proxy:down

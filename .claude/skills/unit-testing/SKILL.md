@@ -104,12 +104,15 @@ expect(outcome.review.findings).toHaveLength(1);
 
 This guards against tautological tests: tests that only restate what the code currently does.
 
-- Before each `expect`, write one comment that states the contract being checked, in terms of
-  behaviour rather than implementation:
+- Put one comment on the line directly above each `expect` that states the contract being checked,
+  in terms of behaviour rather than implementation. A comment at the top of the test does not count
+  once setup code sits between it and the `expect`, and with several `expect`s each gets its own:
 
   ```ts
+  const input = { email: 'a@x.io' };
+  await service.create(input);
   // creating two users with the same email must fail
-  await expect(service.create({ email: 'a@x.io' })).rejects.toThrow();
+  await expect(service.create(input)).rejects.toThrow();
   ```
 
 - If the contract is unclear, do not assert the current behaviour. Write
@@ -126,4 +129,4 @@ This guards against tautological tests: tests that only restate what the code cu
 - [ ] Only I/O boundaries are replaced; the unit under test is real.
 - [ ] The LLM is a `MockLLMProvider` (or an inline `LLMProvider`); assertions check structure, not text.
 - [ ] No snapshots of output that contains LLM text, timestamps or ids.
-- [ ] Every `expect` has a contract comment above it (or a `TODO: contract unclear`).
+- [ ] Every `expect` has its own contract comment on the line directly above it (or a `TODO: contract unclear`).

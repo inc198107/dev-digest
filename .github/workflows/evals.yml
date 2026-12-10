@@ -102,6 +102,16 @@ jobs:
       - name: Run skill evals
         run: pnpm exec vitest run "skills/$SUITE/"
 
+      # The log prints only an excerpt of each answer; keep the full ones to see why a case failed.
+      - name: Upload model answers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-outputs-skill-${{ matrix.name }}
+          path: evals/results/outputs/
+          if-no-files-found: ignore
+          retention-days: 7
+
   agents:
     name: agent evals
     needs: changes
@@ -146,6 +156,15 @@ jobs:
       - name: Run agent evals
         run: pnpm exec vitest run "agents/$SUITE/"
 
+      - name: Upload model answers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-outputs-agent-${{ matrix.name }}
+          path: evals/results/outputs/
+          if-no-files-found: ignore
+          retention-days: 7
+
   workflow:
     name: workflow evals (informational)
     needs: changes
@@ -178,3 +197,12 @@ jobs:
 
       - name: Run workflow evals
         run: pnpm exec vitest run workflow/
+
+      - name: Upload model answers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-outputs-workflow
+          path: evals/results/outputs/
+          if-no-files-found: ignore
+          retention-days: 7

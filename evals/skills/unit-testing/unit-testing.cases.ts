@@ -37,7 +37,12 @@ export const cases: SkillCase[] = [
       "every expect(...) statement in the test file has a comment on the line directly above it",
       "the test file checks the exact boundary: isExpired returns true when the clock is exactly at expiresAt",
     ],
-    threshold: 1.0,
+    /**
+     * One miss out of 7 is tolerated. The no-`Date.now()` practice is an absence the verbatim-quote
+     * judge cannot cite, and the boundary practice is test design rather than a skill rule, so a
+     * 1.0 gate turned on judge noise. The stale-review case below keeps 1.0 for the skill's rules.
+     */
+    threshold: 0.85,
   },
   {
     name: "stale-review tests pin the clock, restore real timers and call the real isReviewStale",

@@ -48,8 +48,30 @@ queries and LLM provider seams.
   the **parsed structure** of the output (fields, types, counts), never on raw text content or exact
   LLM-generated strings. Never generate vitest snapshot tests of raw LLM output. Prompt quality
   belongs in a separate eval harness, not vitest.
+- **Fixed clock** — for time-dependent code, call `vi.useFakeTimers()` and then pin a fixed literal
+  date with `vi.setSystemTime(...)` in `beforeEach`, and call `vi.useRealTimers()` in `afterEach`.
+  `vi.restoreAllMocks()` does not turn fake timers off, so it never replaces `vi.useRealTimers()`.
+  ```ts
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-15T10:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  ```
 - **Resource cleanup** — every opened resource (DB connection, testcontainer, fake timer, mock) must
   have a matching `afterEach` or `afterAll` cleanup. No leaked state between tests.
+- **`// Covers:` header** — every test file starts with a `// Covers:` comment block that lists the
+  behaviours the file checks, one per line, before the imports. When you extend an existing test
+  file, add the block if it is missing and update the list to match the tests. Example:
+  ```ts
+  // Covers:
+  // - an open review younger than 7 days is not stale
+  // - an open review exactly 7 days old is stale
+  // - merged and dismissed reviews are never stale
+  import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+  ```
 
 ## Anti-patterns (forbidden)
 

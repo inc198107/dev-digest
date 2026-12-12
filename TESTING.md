@@ -32,6 +32,7 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
 | mcp | `mcp/` | unit + contract (stdio MCP server, API stubbed) | vitest | `mcp.yml` | no |
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
+| evals | `evals/` | LLM evals of skills, agents and `CLAUDE.md` routing | vitest + Claude Agent SDK | `evals.yml` | CI only (LiteLLM proxy) |
 
 ## What each suite covers
 
@@ -65,6 +66,15 @@ network, no Docker, no LLM. CI installs `server/` deps first because the shared 
 main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
 No `chat`, no model key.
 
+**evals** — not code tests: they check the Claude Code harness itself (`.claude/skills/`,
+`.claude/agents/`, `CLAUDE.md`). Each case gives a model a prompt and grades the answer against
+practices with an LLM judge (skills, agents) or asserts the session trace (workflow: which files were
+read, which subagent or skill was used). Results are probabilistic, so judge a change by a series
+(`pnpm eval:repeat … -n 5`, `pnpm eval:delta`), not by one run. In CI, `evals.yml` runs only the evals
+of the skills and agents a PR changes, on OpenRouter (secret `OPENROUTER_API_KEY`): skill and agent
+evals block the PR, workflow evals only report. Locally they run on the Claude Code subscription,
+with no key. See `evals/README.md`.
+
 ## Running locally
 
 ```sh
@@ -77,6 +87,10 @@ cd mcp          && npm ci && npm test && npm run typecheck
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd server && pnpm test                                          # both
+
+# harness evals (Claude Code subscription; costs model time, not part of the test lanes)
+cd evals && pnpm install && pnpm eval:quality      # static checks, no model calls
+cd evals && pnpm exec vitest run skills/<name>/    # or agents/<name>/, workflow/
 
 # browser e2e (needs the full stack + agent-browser CLI)
 ./scripts/dev.sh

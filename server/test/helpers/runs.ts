@@ -11,12 +11,22 @@ import type { PgFixture } from './pg.js';
  */
 const TERMINAL = new Set(['done', 'failed', 'cancelled']);
 
+/**
+ * Wait until the PR's review runs reach a terminal status.
+ * @param db The test database.
+ * @param prId The pull request whose runs to wait for.
+ * @param opts `expected` = how many terminal runs to wait for (default: every row);
+ *   `timeoutMs` = how long to wait before failing (default 30 s, well under the 120 s test timeout).
+ * @returns The PR's `agent_runs` rows once the condition holds.
+ * @throws Error when the runs are still not terminal after `timeoutMs`, with their statuses, so a
+ *   slow run fails here with a clear message instead of a later empty-list assertion.
+ */
 export async function waitForPrRuns(
   db: PgFixture['handle']['db'],
   prId: string,
   opts: { expected?: number; timeoutMs?: number } = {},
 ): Promise<Array<typeof t.agentRuns.$inferSelect>> {
-  const { expected, timeoutMs = 10_000 } = opts;
+  const { expected, timeoutMs = 30_000 } = opts;
   const start = Date.now();
   for (;;) {
     const runs = await db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, prId));
@@ -28,7 +38,13 @@ export async function waitForPrRuns(
         ? terminal.length >= expected
         : runs.length > 0 && terminal.length === runs.length;
     if (done) return runs;
-    if (Date.now() - start > timeoutMs) return runs;
+    if (Date.now() - start > timeoutMs) {
+      const statuses = runs.map((r) => r.status ?? 'null').join(', ') || 'no runs';
+      throw new Error(
+        `waitForPrRuns: runs of PR ${prId} not terminal after ${timeoutMs} ms ` +
+          `(expected ${expected ?? 'all'} terminal; statuses: ${statuses})`,
+      );
+    }
     await new Promise((r) => setTimeout(r, 25));
   }
 }

@@ -23,6 +23,7 @@
 ## Recurring Errors & Fixes
 <!-- Error message → cause → fix. -->
 - 2026-12-12 · `scripts/litellm-proxy.sh` in CI · `sh: 1: scripts/litellm-proxy.sh: Permission denied` (exit 126) in `pnpm proxy:up` means the file lost mode 100755 — on Windows (`core.fileMode=false`) a `git reset` followed by `git add` re-adds a new file as 100644; check with `git ls-files -s evals/scripts/` and restore with `git update-index --chmod=+x evals/scripts/litellm-proxy.sh`.
+- 2026-12-12 · `src/dsl/case.ts` trace cases with `expectFilesRead`, local Windows run of `pnpm eval:workflow` · Treat their failures as a harness path bug, not a routing regression — `result.filesRead` holds Windows paths (`D:\...\server\README.md`) and both the assert and `stopWhen` use `f.includes("server/README.md")`, so all three file-read cases fail locally (and never stop early) while `records.jsonl` shows the right files read; Linux CI passes. Fix would be normalising `\` to `/` before `includes`.
 
 ## Session Notes
 <!-- Dated session summaries: what was done, what was learned. -->

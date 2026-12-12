@@ -60,3 +60,44 @@ describe("Providers MutationCache.onError", () => {
     expect(await screen.findAllByText("server said 500")).toHaveLength(1);
   });
 });
+
+/**
+ * Button that runs a mutation failing with the given status and a `skipToast` meta.
+ * @param props `status` of the ApiError, `skip` whether to attach `skipToast` (true for 4xx).
+ */
+function Skippable({ status, skip }: { status: number; skip: boolean }) {
+  const m = useMutation({
+    mutationFn: async () => {
+      throw new ApiError(`envelope said ${status}`, status);
+    },
+    meta: skip ? { skipToast: (err: unknown) => err instanceof ApiError && err.status < 500 } : undefined,
+  });
+  return <button onClick={() => m.mutate()}>go</button>;
+}
+
+describe("Providers MutationCache skipToast", () => {
+  it("SPEC-05 AC-141 skipToast silences the global toast", async () => {
+    const user = userEvent.setup();
+    render(
+      <Providers>
+        <Skippable status={422} skip />
+      </Providers>,
+    );
+    await user.click(screen.getByRole("button", { name: "go" }));
+    await new Promise((r) => setTimeout(r, 20));
+    /** The mutation failed, but skipToast returned true, so no toast shows the message. */
+    expect(screen.queryByText("envelope said 422")).toBeNull();
+  });
+
+  it("SPEC-05 AC-150 without skipToast the toast shows the envelope message", async () => {
+    const user = userEvent.setup();
+    render(
+      <Providers>
+        <Skippable status={404} skip={false} />
+      </Providers>,
+    );
+    await user.click(screen.getByRole("button", { name: "go" }));
+    /** A mutation without skipToast keeps toasting err.message. */
+    expect(await screen.findAllByText("envelope said 404")).toHaveLength(1);
+  });
+});

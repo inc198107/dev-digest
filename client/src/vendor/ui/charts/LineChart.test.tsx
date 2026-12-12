@@ -1,0 +1,40 @@
+import React from "react";
+import { describe, it, expect, afterEach } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
+import { LineChart } from "./LineChart";
+
+afterEach(cleanup);
+
+describe("LineChart", () => {
+  it("SPEC-05 AC-131 accepts null points and a single-point series", () => {
+    const { container } = render(
+      <LineChart
+        series={[
+          { name: "a", color: "red", data: [0.7, null, 0.9] },
+          { name: "b", color: "blue", data: [null, 0.8, null] },
+        ]}
+        ariaLabel="Recall over runs"
+      />,
+    );
+    /** The chart mounts with null gaps and exposes its accessible name. */
+    expect(screen.getByRole("group", { name: "Recall over runs" })).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain("NaN");
+  });
+
+  it("SPEC-05 AC-132 draws markers as labelled images positioned by index", () => {
+    render(
+      <LineChart
+        series={[{ name: "a", color: "red", data: [0.7, 0.8, 0.9, 0.85, 0.9] }]}
+        markers={[
+          { index: 0, label: "Start" },
+          { index: 2, label: "Prompt changed" },
+          { index: 4, label: "End" },
+        ]}
+      />,
+    );
+    /** Each marker is an img with its label, at index / (n - 1) of the width. */
+    expect(screen.getByRole("img", { name: "Start" }).style.left).toBe("0%");
+    expect(screen.getByRole("img", { name: "Prompt changed" }).style.left).toBe("50%");
+    expect(screen.getByRole("img", { name: "End" }).style.left).toBe("100%");
+  });
+});

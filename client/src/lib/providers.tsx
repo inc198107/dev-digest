@@ -18,6 +18,8 @@ declare module "@tanstack/react-query" {
     mutationMeta: {
       /** Custom toast text for a failed mutation; null falls back to the error message. */
       errorMessage?: (err: unknown) => string | null;
+      /** Return true to suppress the global toast (the caller renders the error inline). */
+      skipToast?: (err: unknown) => boolean;
     };
   }
 }
@@ -38,8 +40,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
             refetchOnWindowFocus: false,
           },
         },
-        // Global error surfacing (errors anywhere → toast). Mutations always
-        // toast (they are user actions). Queries only toast on network/5xx —
+        // Global error surfacing (errors anywhere → toast). Mutations toast
+        // (they are user actions) unless `meta.skipToast` returns true. Queries only toast on network/5xx —
         // expected 4xx like a 404 "no tour yet" stay silent for inline empty states.
         queryCache: new QueryCache({
           onError: (err) => {
@@ -48,8 +50,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
           },
         }),
         mutationCache: new MutationCache({
-          onError: (err, _vars, _ctx, mutation) =>
-            notify.error(mutation.meta?.errorMessage?.(err) ?? errorMessage(err)),
+          onError: (err, _vars, _ctx, mutation) => {
+            if (mutation.meta?.skipToast?.(err)) return;
+            notify.error(mutation.meta?.errorMessage?.(err) ?? errorMessage(err));
+          },
         }),
       })
   );

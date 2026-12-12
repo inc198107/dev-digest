@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { DiffLineKind } from "../../line-diff";
+import type { DiffLineKind } from "@/lib/line-diff";
 
 /** Background of a diff line per kind (the diff viewer's code tokens). */
 const ROW_BG: Record<DiffLineKind, string> = {

@@ -69,3 +69,23 @@ describe("collapseUnchanged", () => {
     expect(collapseUnchanged(lineDiff("a\nb", "a\nb"))).toEqual([{ kind: "skip", count: 2 }]);
   });
 });
+
+describe("lineDiff on multi-line prompts", () => {
+  /**
+   * SPEC-05 AC-120: a prompt diff shows exactly the replaced and inserted lines.
+   */
+  it("SPEC-05 AC-120 diffs two multi-line prompts into add/del lines", () => {
+    const before = "You are a reviewer.\nCheck security.\nBe brief.";
+    const after = "You are a reviewer.\nCheck security and performance.\nBe brief.\nCite the line.";
+    const diff = lineDiff(before, after);
+    /** The unchanged first and third lines stay, the second is replaced and a line is appended. */
+    expect(compact(diff)).toEqual([
+      " You are a reviewer.",
+      "-Check security.",
+      "+Check security and performance.",
+      " Be brief.",
+      "+Cite the line.",
+    ]);
+    expect(diffCounts(diff)).toEqual({ added: 2, removed: 1 });
+  });
+});

@@ -7,16 +7,20 @@ export function Sparkline({
   w = 80,
   h = 24,
 }: {
-  data: number[];
+  /** `null` values are skipped, not drawn as zero. */
+  data: (number | null)[];
   color?: string;
   w?: number;
   h?: number;
 }) {
-  if (!data.length) return null;
-  const min = Math.min(...data);
-  const max = Math.max(...data);
+  const points = data.flatMap((v, i) => (v == null ? [] : [{ v, i }]));
+  if (!points.length) return null;
+  const values = points.map((p) => p.v);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
   const span = max - min || 1;
-  const pts = data.map((v, i) => [(i / (data.length - 1)) * w, h - ((v - min) / span) * (h - 4) - 2]);
+  const lastIndex = Math.max(data.length - 1, 1);
+  const pts = points.map((p) => [data.length > 1 ? (p.i / lastIndex) * w : w / 2, h - ((p.v - min) / span) * (h - 4) - 2]);
   const d = pts.map((p, i) => (i ? "L" : "M") + p[0]!.toFixed(1) + "," + p[1]!.toFixed(1)).join(" ");
   const last = pts[pts.length - 1]!;
   return (

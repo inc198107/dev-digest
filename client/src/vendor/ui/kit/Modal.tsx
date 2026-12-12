@@ -1,6 +1,12 @@
 import React from "react";
 import { IconBtn } from "../primitives";
+import { focusScopeKeyDown, useFocusScope } from "./focus-scope";
 
+/**
+ * Centered dialog. `trapFocus` is opt-in (default false, so existing modals keep their
+ * behaviour): when true the panel takes focus on open, Tab/Shift+Tab cycle inside it,
+ * Escape calls `onClose`, focus returns to the opener on unmount, and the title labels the dialog.
+ */
 export function Modal({
   width = 720,
   title,
@@ -8,6 +14,7 @@ export function Modal({
   onClose,
   children,
   footer,
+  trapFocus = false,
 }: {
   width?: number;
   title?: React.ReactNode;
@@ -15,7 +22,13 @@ export function Modal({
   onClose?: () => void;
   children?: React.ReactNode;
   footer?: React.ReactNode;
+  trapFocus?: boolean;
 }) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const titleId = React.useId();
+  useFocusScope(panelRef, trapFocus);
+  const onKeyDown = focusScopeKeyDown(panelRef, onClose);
+
   return (
     <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 50, padding: 28 }}>
       <div
@@ -23,9 +36,13 @@ export function Modal({
         style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)", animation: "ddfadein .15s ease" }}
       />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        {...(trapFocus ? { tabIndex: -1, onKeyDown } : {})}
         style={{
+          outline: "none",
           position: "relative",
           width,
           maxWidth: "100%",
@@ -50,7 +67,9 @@ export function Modal({
           }}
         >
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
+            <div id={titleId} style={{ fontSize: 16, fontWeight: 700 }}>
+              {title}
+            </div>
             {subtitle && (
               <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 2 }}>{subtitle}</div>
             )}

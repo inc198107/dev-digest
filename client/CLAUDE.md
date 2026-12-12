@@ -28,7 +28,7 @@ pnpm typecheck
   added to `src/components/showcase` (the smoke test mounts it).
 - User-facing strings go through `useTranslations("<namespace>")`; a new feature adds its own
   `messages/en/<feature>.json`.
-- Error UX: queries toast only on network/5xx; mutations always toast (see `src/lib/providers.tsx`).
+- Error UX: queries toast only on network/5xx; mutations toast unless `meta.skipToast` returns true (see `src/lib/providers.tsx`).
   Expected 4xx should render inline empty or error states.
 
 ## Gotchas

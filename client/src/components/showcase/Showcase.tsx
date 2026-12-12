@@ -73,6 +73,7 @@ export function Gallery() {
   const [drawer, setDrawer] = React.useState(false);
   const [trapDrawer, setTrapDrawer] = React.useState(false);
   const [modal, setModal] = React.useState(false);
+  const [trapModal, setTrapModal] = React.useState(false);
 
   return (
     <div style={s.gallery}>
@@ -227,16 +228,29 @@ export function Gallery() {
         <Button kind="ghost" onClick={() => setModal(true)}>
           Open Modal
         </Button>
+        <Button kind="ghost" onClick={() => setTrapModal(true)}>
+          Open Modal (trapFocus)
+        </Button>
       </Group>
 
       <Group title="Charts (Recharts)">
         <Sparkline data={[3, 5, 2, 8, 6, 9, 7]} />
+        <Sparkline data={[4]} />
+        <Sparkline data={[3, null, 5, 2, null, 6]} />
         <div style={s.w360}>
           <LineChart
             series={[
               { name: "recall", color: "var(--accent)", data: [0.7, 0.74, 0.8, 0.78, 0.85, 0.9] },
               { name: "precision", color: "var(--ok)", data: [0.65, 0.7, 0.72, 0.8, 0.82, 0.88] },
             ]}
+            h={160}
+          />
+        </div>
+        <div style={s.w360}>
+          <LineChart
+            series={[{ name: "recall", color: "var(--accent)", data: [0.7, null, 0.8, 0.78, 0.85, null] }]}
+            markers={[{ index: 2, label: "Prompt changed" }]}
+            ariaLabel="Recall over runs"
             h={160}
           />
         </div>
@@ -260,6 +274,9 @@ export function Gallery() {
         </div>
         <div style={s.w200}>
           <MetricCard label="ACCEPT RATE" value="68" suffix="%" delta={0.04} trend={[0.6, 0.62, 0.65, 0.68]} />
+        </div>
+        <div style={s.w200}>
+          <MetricCard label="RECALL" value="82" suffix="%" delta={3} deltaText="+3.0 pp" trend={[0.7, null, 0.82]} footer="vs previous run" />
         </div>
       </Group>
 
@@ -324,6 +341,13 @@ export function Gallery() {
       {modal && (
         <Modal title="Example Modal" subtitle="centered" onClose={() => setModal(false)} width={480}>
           <div style={s.modalBody}>Modal body content.</div>
+        </Modal>
+      )}
+      {trapModal && (
+        <Modal title="Focus-trapping Modal" subtitle="trapFocus" trapFocus onClose={() => setTrapModal(false)} width={480}>
+          <div style={s.modalBody}>
+            <Button kind="secondary">Focusable</Button>
+          </div>
         </Modal>
       )}
     </div>

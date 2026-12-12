@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { collapseUnchanged, diffCounts, lineDiff, type DiffRow } from "../../line-diff";
+import { collapseUnchanged, diffCounts, lineDiff, type DiffRow } from "@/lib/line-diff";
 import { s } from "./styles";
 
 /** Sign shown in front of a diff line. */

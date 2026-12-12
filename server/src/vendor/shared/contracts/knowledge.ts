@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FindingCategory, Severity } from './findings.js';
 
 /**
  * Conformance, Onboarding, Eval, Memory, Conventions, Skills,
@@ -55,33 +56,110 @@ export const EvalPerTrace = z.object({
 });
 export type EvalPerTrace = z.infer<typeof EvalPerTrace>;
 
+/**
+ * Aggregate metrics of one eval run (SPEC-05 AC-94). Ratios are nullable: an empty
+ * denominator is "no data" (null), never 0. Reviewed metrics count human verdicts.
+ */
 export const EvalRun = z.object({
-  recall: z.number().min(0).max(1),
-  precision: z.number().min(0).max(1),
-  citation_accuracy: z.number().min(0).max(1),
-  traces_passed: z.number().int(),
-  traces_total: z.number().int(),
-  duration_ms: z.number().int(),
+  recall: z.number().min(0).max(1).nullable(),
+  precision: z.number().min(0).max(1).nullable(),
+  citation_accuracy: z.number().min(0).max(1).nullable(),
+  reviewed_recall: z.number().min(0).max(1).nullable(),
+  reviewed_precision: z.number().min(0).max(1).nullable(),
+  cases_passed: z.number().int(),
+  cases_failed: z.number().int(),
+  cases_error: z.number().int(),
+  invalid_citations: z.number().int(),
+  near_misses: z.number().int(),
+  unlabelled: z.number().int(),
+  pairs_total: z.number().int(),
+  pairs_reviewed: z.number().int(),
+  duration_ms: z.number().int().nullable(),
   cost_usd: z.number().nullable(),
-  per_trace: z.array(EvalPerTrace),
 });
 export type EvalRun = z.infer<typeof EvalRun>;
 
 export const EvalOwnerKind = z.enum(['skill', 'agent']);
 export type EvalOwnerKind = z.infer<typeof EvalOwnerKind>;
 
+/** Case polarity: a finding the agent must produce, or one it must not (SPEC-05 AC-4, AC-6). */
+export const EvalCaseType = z.enum(['must_find', 'must_not_flag']);
+export type EvalCaseType = z.infer<typeof EvalCaseType>;
+
+/** Case lifecycle: drafts are not runnable until confirmed (SPEC-05 AC-49, AC-50). */
+export const EvalCaseStatus = z.enum(['draft', 'active']);
+export type EvalCaseStatus = z.infer<typeof EvalCaseStatus>;
+
+/** Outcome of one case inside a run (SPEC-05 AC-26). */
+export const EvalCaseResultStatus = z.enum(['passed', 'failed', 'error']);
+export type EvalCaseResultStatus = z.infer<typeof EvalCaseResultStatus>;
+
+/**
+ * One expected finding location (SPEC-05 AC-44). `end_line` >= `start_line` is a
+ * cross-field rule checked by the service so the 422 can name the position (D14, D15).
+ */
+export const EvalExpectation = z.object({
+  file: z.string().min(1),
+  start_line: z.number().int().min(1),
+  end_line: z.number().int().min(1),
+  category: FindingCategory,
+  must_mention: z.array(z.string().min(1)),
+  severity: Severity.optional(),
+  title: z.string().optional(),
+});
+export type EvalExpectation = z.infer<typeof EvalExpectation>;
+
+/** PR metadata frozen with a case (SPEC-05 AC-14). */
+export const EvalCasePrMeta = z.object({
+  number: z.number().int(),
+  repo_full_name: z.string(),
+  title: z.string(),
+  body: z.string(),
+  head_sha: z.string(),
+});
+export type EvalCasePrMeta = z.infer<typeof EvalCasePrMeta>;
+
+/** Latest result of a case, shown in the case list (SPEC-05 AC-26). */
+export const EvalCaseLastResult = z.object({
+  run_id: z.string(),
+  ran_at: z.string(),
+  status: EvalCaseResultStatus,
+  expected: z.number().int(),
+  matched: z.number().int(),
+  near_misses: z.number().int(),
+  duration_ms: z.number().int().nullable(),
+  cost_usd: z.number().nullable(),
+});
+export type EvalCaseLastResult = z.infer<typeof EvalCaseLastResult>;
+
+/** A stored eval case (SPEC-05 AC-4..AC-14). `input_files` holds the list of paths. */
 export const EvalCase = z.object({
   id: z.string(),
   owner_kind: EvalOwnerKind,
   owner_id: z.string(),
+  agent_id: z.string(),
   name: z.string(),
+  type: EvalCaseType,
+  status: EvalCaseStatus,
   input_diff: z.string(),
   input_files: z.unknown(),
-  input_meta: z.unknown(),
-  expected_output: z.unknown(),
+  input_meta: EvalCasePrMeta,
+  expected_output: z.array(EvalExpectation),
   notes: z.string().nullish(),
+  source_finding_id: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  last_result: EvalCaseLastResult.nullable(),
 });
 export type EvalCase = z.infer<typeof EvalCase>;
+
+/** List row of a case: without the heavy diff, file list and PR meta (SPEC-05 AC-23). */
+export const EvalCaseSummary = EvalCase.omit({
+  input_diff: true,
+  input_files: true,
+  input_meta: true,
+});
+export type EvalCaseSummary = z.infer<typeof EvalCaseSummary>;
 
 // ---- Memory ----
 export const MemoryScope = z.enum(['repo', 'global', 'team']);

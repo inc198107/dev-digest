@@ -138,6 +138,19 @@ d('eval cases routes (Postgres)', () => {
   }
 
   /**
+   * @param f The fixture ids.
+   * @returns The review row, PR row and PR file rows of the fixture, for before/after comparison.
+   */
+  async function reviewData(f: Fixture) {
+    const db = pg.handle.db;
+    return {
+      review: await db.select().from(t.reviews).where(eq(t.reviews.id, f.reviewId)),
+      pull: await db.select().from(t.pullRequests).where(eq(t.pullRequests.id, f.prId)),
+      files: await db.select().from(t.prFiles).where(eq(t.prFiles.prId, f.prId)),
+    };
+  }
+
+  /**
    * @returns The number of eval cases in the database.
    */
   async function caseCount(): Promise<number> {
@@ -149,6 +162,7 @@ d('eval cases routes (Postgres)', () => {
     const f = await fixture();
     const app = await makeApp();
     const before = await pg.handle.db.select().from(t.findings).where(eq(t.findings.id, f.accepted));
+    const dataBefore = await reviewData(f);
     const res = await app.inject({ method: 'POST', url: `/findings/${f.accepted}/eval-case` });
     /** creation answers 201 */
     expect(res.statusCode).toBe(201);
@@ -169,13 +183,20 @@ d('eval cases routes (Postgres)', () => {
     const after = await pg.handle.db.select().from(t.findings).where(eq(t.findings.id, f.accepted));
     /** creating a case leaves the finding row untouched (AC-20) */
     expect(after).toEqual(before);
+    /** and leaves the review row, the PR row and the PR files untouched (AC-20) */
+    expect(await reviewData(f)).toEqual(dataBefore);
     await app.close();
   });
 
   it('SPEC-05 AC-6 dismissed finding gives a draft must_not_flag case; confirm makes it active (AC-49)', async () => {
     const f = await fixture();
     const app = await makeApp();
+    const before = await pg.handle.db.select().from(t.findings).where(eq(t.findings.id, f.dismissed));
+    const dataBefore = await reviewData(f);
     const created = (await app.inject({ method: 'POST', url: `/findings/${f.dismissed}/eval-case` })).json();
+    /** creating a case from a dismissed finding leaves its row, review and PR data unchanged (AC-20) */
+    expect(await pg.handle.db.select().from(t.findings).where(eq(t.findings.id, f.dismissed))).toEqual(before);
+    expect(await reviewData(f)).toEqual(dataBefore);
     /** dismissed finding gives a draft must_not_flag case */
     expect(created).toMatchObject({ type: 'must_not_flag', status: 'draft' });
     const confirmed = await app.inject({ method: 'POST', url: `/eval-cases/${created.id}/confirm` });

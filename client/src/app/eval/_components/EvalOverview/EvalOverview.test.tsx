@@ -1,3 +1,11 @@
+/**
+ * Covers:
+ * - agent rows show model, headline, metrics and a keyboard-reachable link (AC-125, AC-126, AC-127)
+ * - the agent row sparkline plots exactly the non-null recall_trend values (AC-126)
+ * - headline version and date come from the agent (AC-125)
+ * - recent runs are limited to 6, newest first (AC-128, AC-145)
+ * - empty, loading and error states (AC-133, AC-135, AC-136)
+ */
 import React from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
@@ -173,6 +181,28 @@ describe("EvalOverview", () => {
 
     await user.tab();
     expect(link).toHaveFocus();
+  });
+
+  it("SPEC-05 AC-126 the agent row sparkline plots the non-null recall_trend values only", async () => {
+    handlers[DASHBOARD_URL] = () =>
+      json(
+        200,
+        dashboard({
+          agents: [
+            agent({ recall_trend: [0.5, null, 0.8] }),
+            agent({ agent_id: "a2", agent_name: "Style", recall_trend: [0.1, 0.2, null, 0.4, 0.6] }),
+          ],
+        }),
+      );
+    renderPage();
+
+    const vertices = async (name: string) => {
+      const link = await screen.findByRole("link", { name });
+      return link.querySelector("path")!.getAttribute("d")!.match(/[ML]/g)!.length;
+    };
+    /** one plotted point per non-null trend value */
+    expect(await vertices("Open eval dashboard of Security")).toBe(2);
+    expect(await vertices("Open eval dashboard of Style")).toBe(4);
   });
 
   it("SPEC-05 AC-125 the headline version and date come from the agent even when the headline run is not among the recent runs", async () => {

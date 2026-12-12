@@ -1,3 +1,11 @@
+/**
+ * Covers:
+ * - near-miss and wrong-issue fixes propose terms or a category and save to the case (AC-105, AC-106)
+ * - a save 422 shows inline (AC-141)
+ * - Skip, Escape and close send no PUT, the dialog traps focus (AC-107, AC-146)
+ * - focus returns to the opener when the dialog closes on Escape (AC-146)
+ * - a changed case shows only the notice (AC-108)
+ */
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { cleanup, screen, waitFor } from "@testing-library/react";
@@ -105,5 +113,29 @@ describe("FixCaseDialog", () => {
     expect(screen.queryByRole("button", { name: "Save to case" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Term" })).not.toBeInTheDocument();
     expect(stub.calls).toHaveLength(0);
+  });
+
+  it("SPEC-05 AC-146: focus returns to the opener button when the dialog closes", async () => {
+    const user = userEvent.setup();
+    stub.handlers[LIVE] = () => json(200, makeCase());
+    /** @returns An opener button and the dialog it toggles. */
+    function Harness() {
+      const [isOpen, setOpen] = React.useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open fix</button>
+          {isOpen && <FixCaseDialog result={makeResult()} pair={wrong} verdict="wrong_issue" onClose={() => setOpen(false)} />}
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    const opener = screen.getByRole("button", { name: "Open fix" });
+    await user.click(opener);
+    await screen.findByRole("textbox", { name: "Term" });
+    await user.keyboard("{Escape}");
+
+    /** the dialog is gone and the opener has focus again */
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
   });
 });

@@ -1,3 +1,11 @@
+/**
+ * Covers:
+ * - ratio cards show values, pp deltas and a dash for null (AC-33, AC-130)
+ * - with trends on, recall, precision and citation accuracy each draw a sparkline following the trend, nulls skipped (AC-130)
+ * - without trends no sparkline is drawn (AC-130)
+ * - no headline run gives dashes and the empty text (AC-34)
+ * - reviewed metrics appear once a verdict exists (AC-104)
+ */
 import React from "react";
 import { describe, it, expect, afterEach } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -76,6 +84,50 @@ describe("EvalKpiCards", () => {
     /** precision is null → dash and no delta. */
     expect(screen.getByText("—")).toBeInTheDocument();
     expect(screen.queryByText(/Reviewed/)).not.toBeInTheDocument();
+  });
+
+  it("SPEC-05 AC-130 with trends each ratio card draws a sparkline following its trend, null points skipped", () => {
+    const point = (i: number, recall: number | null, precision: number | null, citation: number | null) => ({
+      run_id: `r${i}`,
+      ran_at: "2026-12-12T10:00:00Z",
+      agent_version: 1,
+      recall,
+      precision,
+      citation_accuracy: citation,
+      pass_rate: 0.7,
+      cost_usd: null,
+      dataset_fingerprint: "abc",
+      dataset_changed: false,
+    });
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={{ eval: messages }}>
+        <EvalKpiCards
+          history={{
+            ...HISTORY,
+            trend: [point(0, 0.5, null, 0.9), point(1, 0.6, 0.7, 0.9), point(2, 0.8, 0.9, 0.95)],
+          }}
+          withTrend
+        />
+      </NextIntlClientProvider>,
+    );
+
+    const vertices = [...container.querySelectorAll("svg[width=\"56\"] path")].map((p) => p.getAttribute("d")!.match(/[ML]/g)!.length);
+    /** recall, precision, citation accuracy and pass rate each draw one line */
+    expect(vertices).toHaveLength(4);
+    /** the precision line skips its null point, the others plot all three */
+    expect(vertices.filter((n) => n === 2)).toHaveLength(1);
+    expect(vertices.filter((n) => n === 3)).toHaveLength(3);
+  });
+
+  it("SPEC-05 AC-130 without trends no sparkline is drawn", () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={{ eval: messages }}>
+        <EvalKpiCards history={HISTORY} />
+      </NextIntlClientProvider>,
+    );
+
+    /** a card without trend data renders no sparkline (the 56 x 20 trend svg) */
+    expect(container.querySelectorAll('svg[width="56"]')).toHaveLength(0);
   });
 
   it("SPEC-05 AC-34 without a headline run every card is a dash and the empty text shows", () => {

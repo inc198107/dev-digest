@@ -1,3 +1,11 @@
+/**
+ * Covers:
+ * - fields, frozen input, last result, Escape closes (AC-39, AC-40, AC-52, AC-146, AC-147)
+ * - JSON validation, skeleton, save and a Save 422 inline (AC-41..44, AC-141)
+ * - a 409 or 422 on Confirm of a draft shows inline in the editor and raises no toast (AC-141)
+ * - saving, draft banner and Confirm, Run case blockers (AC-47..51, AC-55, AC-74)
+ * - focus returns to the opener when the editor closes on Escape (AC-146)
+ */
 import React from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -6,6 +14,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { EvalCase } from "@devdigest/shared";
 import messages from "../../../messages/en/eval.json";
+import { Providers } from "@/lib/providers";
 import { EvalCaseEditorModal } from "./EvalCaseEditorModal";
 
 const CASE: EvalCase = {
@@ -248,5 +257,61 @@ describe("EvalCaseEditorModal", () => {
     expect(run).toHaveAttribute("aria-disabled", "true");
     await user.click(run);
     expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(false);
+  });
+
+  it.each([
+    [409, "conflict", "The case is already confirmed"],
+    [422, "validation_error", "Expectation 1: category must not be empty"],
+  ])("SPEC-05 AC-141 a %i on Confirm of a draft shows inline in the editor and raises no toast", async (status, code, message) => {
+    serveCase({ status: "draft", type: "must_not_flag", expected_output: [] });
+    handlers["POST /eval-cases/c1/confirm"] = () => json(status, { error: { code, message } });
+    const user = userEvent.setup();
+    render(
+      <Providers>
+        <NextIntlClientProvider locale="en" messages={{ eval: messages }}>
+          <EvalCaseEditorModal caseId="c1" agentId="a1" onClose={vi.fn()} />
+        </NextIntlClientProvider>
+      </Providers>,
+    );
+    await screen.findByRole("dialog", { name: "Eval case · stripe-key-leak" });
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+
+    /** the message is shown once, inside the editor's alert */
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    /** and no toast (role status) carries it */
+    expect(screen.queryAllByRole("status").some((el) => el.textContent?.includes(message))).toBe(false);
+  });
+
+  it("SPEC-05 AC-146 focus returns to the opener button when the editor closes", async () => {
+    serveCase();
+    const user = userEvent.setup();
+    /** @returns An opener button and the editor it toggles. */
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open editor</button>
+          {open && <EvalCaseEditorModal caseId="c1" agentId="a1" onClose={() => setOpen(false)} />}
+        </>
+      );
+    }
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <NextIntlClientProvider locale="en" messages={{ eval: messages }}>
+          <Harness />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    const opener = screen.getByRole("button", { name: "Open editor" });
+    await user.click(opener);
+    await screen.findByRole("dialog", { name: "Eval case · stripe-key-leak" });
+    await user.keyboard("{Escape}");
+
+    /** the dialog is gone and the opener has focus again */
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
   });
 });

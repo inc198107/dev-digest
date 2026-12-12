@@ -1,6 +1,11 @@
+/**
+ * Covers:
+ * - confirm, inline action error, pending disables, Escape cancels (AC-29, AC-146)
+ * - focus returns to the opener when the dialog closes on Escape (AC-146)
+ */
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -49,5 +54,37 @@ describe("ConfirmDialog", () => {
     await user.click(screen.getByRole("button", { name: "Keep" }));
     expect(onCancel).toHaveBeenCalledTimes(2);
 
+  });
+
+  it("SPEC-05 AC-146 focus returns to the opener button when the dialog closes", async () => {
+    const user = userEvent.setup();
+    /** @returns An opener button and the dialog it toggles. */
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open dialog</button>
+          {open && (
+            <ConfirmDialog
+              title="Delete eval case"
+              body="Delete this case?"
+              confirmLabel="Delete"
+              cancelLabel="Keep"
+              onConfirm={vi.fn()}
+              onCancel={() => setOpen(false)}
+            />
+          )}
+        </>
+      );
+    }
+    render(<Harness />);
+    const opener = screen.getByRole("button", { name: "Open dialog" });
+    await user.click(opener);
+    await screen.findByRole("dialog", { name: "Delete eval case" });
+    await user.keyboard("{Escape}");
+
+    /** the dialog is gone and the opener has focus again */
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
   });
 });

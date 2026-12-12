@@ -144,6 +144,12 @@ d('eval runs routes (Postgres)', () => {
     const app = await buildApp({
       config,
       db: pg.handle.db,
+      /**
+       * Without an LLM (the AC-65 case) `offlineOverrides()` is deliberately not spread: it would inject a
+       * mocked openrouter and defeat the missing-key premise. The empty `MockSecretsProvider` still keeps
+       * `~/.devdigest/secrets.json` unread, and `container.llm()` throws `ConfigError` before any client
+       * is built, so no real OpenRouter call is possible.
+       */
       overrides: llm
         ? { ...base, ...offlineOverrides({ openrouter: llm }) }
         : { ...base, secrets: new MockSecretsProvider() },
@@ -586,6 +592,47 @@ d('eval runs routes (Postgres)', () => {
     expect(dash.recent_runs[0].id).toBe(single.id);
     expect(dash.recent_runs[0].agent_name).toBeTruthy();
     expect(dash.alert).toBeNull();
+    await app.close();
+  });
+
+  it('SPEC-05 AC-125 the dashboard returns agents in the order of the Agents list', async () => {
+    const { app } = await makeApp(new CountingLlm());
+    const first = await newAgent();
+    const second = await newAgent();
+    const listed = (await app.inject({ method: 'GET', url: '/agents' })).json() as { id: string }[];
+    const dash = (await app.inject({ method: 'GET', url: '/evals/dashboard' })).json();
+    /** the dashboard rows follow the Agents list order and include both new agents */
+    const dashIds = dash.agents.map((a: { agent_id: string }) => a.agent_id);
+    expect(dashIds).toEqual(listed.map((a) => a.id));
+    expect(dashIds.indexOf(first)).toBeGreaterThanOrEqual(0);
+    expect(dashIds.indexOf(first)).toBeLessThan(dashIds.indexOf(second));
+    await app.close();
+  });
+
+  it('SPEC-05 AC-128 the dashboard returns at most 6 recent runs, newest first, across agents', async () => {
+    const { app } = await makeApp(new CountingLlm());
+    const agentA = await newAgent();
+    const agentB = await newAgent();
+    const ids: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const [row] = await pg.handle.db
+        .insert(t.evalRuns)
+        .values({
+          workspaceId: wsId,
+          agentId: i % 2 === 0 ? agentA : agentB,
+          status: 'done',
+          ranAt: new Date(Date.UTC(2030, 0, 1 + i)),
+          configSnapshot: { agent_version: 1, provider: 'openrouter', model: 'm', strategy: 'single-pass', system_prompt: 'p', skills: [] },
+          configHash: 'h',
+          datasetFingerprint: 'd',
+          includedCases: [],
+        })
+        .returning();
+      ids.push(row!.id);
+    }
+    const dash = (await app.inject({ method: 'GET', url: '/evals/dashboard' })).json();
+    /** exactly 6 runs, the 6 newest, newest first, from both agents */
+    expect(dash.recent_runs.map((r: { id: string }) => r.id)).toEqual(ids.slice(2).reverse());
     await app.close();
   });
 

@@ -70,9 +70,10 @@ jobs:
       fail-fast: false
       matrix:
         name: ${{ fromJSON(needs.changes.outputs.skills) }}
+    # OPENROUTER_API_KEY is passed only to the steps that call a model or start the proxy, so
+    # dependency install scripts and the typecheck never see it.
     env:
       EVAL_BACKEND: openrouter
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       EVAL_MODEL: deepseek/deepseek-chat
       EVAL_JUDGE_MODEL: deepseek/deepseek-chat
       SUITE: ${{ matrix.name }}
@@ -93,6 +94,8 @@ jobs:
           cache-dependency-path: evals/pnpm-lock.yaml
 
       - name: Require the OpenRouter key
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           if [ -z "$OPENROUTER_API_KEY" ]; then
             echo "::error::OPENROUTER_API_KEY Actions secret is not set"
@@ -104,6 +107,8 @@ jobs:
 
       # Trailing slash: `skills/foo/` must not also match `skills/foo-lite/`.
       - name: Run skill evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: pnpm exec vitest run "skills/$SUITE/"
 
       # The log prints only an excerpt of each answer; keep the full ones to see why a case failed.
@@ -127,7 +132,6 @@ jobs:
         name: ${{ fromJSON(needs.changes.outputs.agents) }}
     env:
       EVAL_BACKEND: openrouter
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       OPENROUTER_BASE_URL: http://localhost:4000
       EVAL_MODEL: openai/gpt-6-luna
       EVAL_JUDGE_MODEL: openai/gpt-6-luna
@@ -149,6 +153,8 @@ jobs:
           cache-dependency-path: evals/pnpm-lock.yaml
 
       - name: Require the OpenRouter key
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           if [ -z "$OPENROUTER_API_KEY" ]; then
             echo "::error::OPENROUTER_API_KEY Actions secret is not set"
@@ -158,11 +164,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
 
-      # LiteLLM proxy for the non-Anthropic model; reads OPENROUTER_API_KEY from the job env.
+      # LiteLLM proxy for the non-Anthropic model; the container gets OPENROUTER_API_KEY from this step.
       - name: Start the LiteLLM proxy
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: pnpm proxy:up
 
       - name: Run agent evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: pnpm exec vitest run "agents/$SUITE/"
 
       - name: Upload model answers
@@ -176,7 +186,8 @@ jobs:
 
       - name: Proxy logs
         if: failure()
-        run: docker compose -f proxy/docker-compose.yml logs --tail 100
+        # compose interpolates the env block on every command; the value is not used here.
+        run: OPENROUTER_API_KEY=unused docker compose -f proxy/docker-compose.yml logs --tail 100
 
       - name: Stop the LiteLLM proxy
         if: always()
@@ -191,7 +202,6 @@ jobs:
     continue-on-error: true
     env:
       EVAL_BACKEND: openrouter
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       OPENROUTER_BASE_URL: http://localhost:4000
       EVAL_MODEL: openai/gpt-6-luna
       EVAL_JUDGE_MODEL: openai/gpt-6-luna
@@ -213,11 +223,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # LiteLLM proxy for the non-Anthropic model; reads OPENROUTER_API_KEY from the job env.
+      # LiteLLM proxy for the non-Anthropic model; the container gets OPENROUTER_API_KEY from this step.
       - name: Start the LiteLLM proxy
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: pnpm proxy:up
 
       - name: Run workflow evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: pnpm exec vitest run workflow/
 
       - name: Upload model answers
@@ -231,7 +245,8 @@ jobs:
 
       - name: Proxy logs
         if: failure()
-        run: docker compose -f proxy/docker-compose.yml logs --tail 100
+        # compose interpolates the env block on every command; the value is not used here.
+        run: OPENROUTER_API_KEY=unused docker compose -f proxy/docker-compose.yml logs --tail 100
 
       - name: Stop the LiteLLM proxy
         if: always()

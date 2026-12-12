@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
@@ -36,6 +36,13 @@ const RECORD = {
   },
 };
 
+/** Every app built by `bare`, closed in `afterEach` so a failing assertion cannot leak it. */
+const apps: Awaited<ReturnType<typeof bare>>[] = [];
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((a) => a.close()));
+});
+
 const AGENT_ID = '11111111-1111-4111-8111-111111111111';
 
 /**
@@ -45,6 +52,7 @@ const AGENT_ID = '11111111-1111-4111-8111-111111111111';
  */
 async function bare(withRateLimit: boolean, onRoute?: (url: string, limit: unknown) => void) {
   const app = Fastify();
+  apps.push(app);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   /** Mirrors the fallback branch of the central handler in `app.ts` for non-AppError errors. */
@@ -78,8 +86,8 @@ describe('eval runs routes (bare Fastify)', () => {
 
     /** The literal on the route equals the constant and the contract: max 5, one minute. */
     expect(limits.get('POST /agents/:id/eval-runs')).toEqual({ max: 5, timeWindow: '1 minute' });
+    /** The exported constant used elsewhere has the same 5 per minute limit as the route (AC-72). */
     expect(EVAL_RUN_START_RATE_LIMIT).toEqual({ max: 5, timeWindow: '1 minute' });
-    await app.close();
   });
 
   it('SPEC-05 AC-72 the sixth start within a minute answers 429 with an error message, the first five 202', async () => {
@@ -94,7 +102,7 @@ describe('eval runs routes (bare Fastify)', () => {
 
     /** Five accepted starts, then the limiter. */
     expect(statuses).toEqual([202, 202, 202, 202, 202, 429]);
+    /** The 429 response carries a string error message in the envelope (AC-72). */
     expect(typeof last.error?.message).toBe('string');
-    await app.close();
   });
 });

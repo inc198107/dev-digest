@@ -187,13 +187,19 @@ describe('EvalRunExecutor (hermetic, real reviewPullRequest, fake provider)', ()
     const user = req.messages.find((m) => m.role === 'user')!.content;
     /** The prompt carries the frozen inputs and the snapshot's system prompt and skills. */
     expect(req.model).toBe('frozen/model');
+    /** The system message is the snapshot prompt, not the live agent prompt (AC-61). */
     expect(system).toContain('FROZEN SYSTEM PROMPT');
+    /** The frozen PR title is what the model sees (AC-61). */
     expect(user).toContain('Frozen title 1');
+    /** The frozen PR body is what the model sees (AC-61). */
     expect(user).toContain('Frozen body 1');
+    /** The frozen diff content reaches the user message (AC-61). */
     expect(user).toContain('+b');
+    /** The skill text from the snapshot is included in the user message (AC-61). */
     expect(user).toContain('SKILL BLOCK TEXT');
     /** Repo map, callers, intent and project context are never passed. */
     for (const heading of ['## Repo skeleton', '## Callers of changed symbols', '## PR intent', '## Project context']) {
+      /** No repo-intel section may leak into the prompt, so scoring depends only on frozen input (AC-61). */
       expect(user).not.toContain(heading);
     }
   });
@@ -213,7 +219,9 @@ describe('EvalRunExecutor (hermetic, real reviewPullRequest, fake provider)', ()
     /** The order of model calls equals the order of cases, never overlapping. */
     expect(maxInFlight).toBe(1);
     const titles = h.llm.requests.map((r) => /Frozen title (\d)/.exec(r.messages[1]!.content)![1]);
+    /** Models are called in case order, so titles arrive 1, 2, 3 (AC-62). */
     expect(titles).toEqual(['1', '2', '3']);
+    /** Stored results keep position order 0, 1, 2 (AC-62). */
     expect(h.results.map((r) => r.position)).toEqual([0, 1, 2]);
   });
 
@@ -229,8 +237,11 @@ describe('EvalRunExecutor (hermetic, real reviewPullRequest, fake provider)', ()
 
     /** Only the first case is stored, the model was called twice, nobody finalized the run. */
     expect(h.results.map((r) => r.position)).toEqual([0]);
+    /** The cancelled run stopped before a third model call (AC-75). */
     expect(h.llm.requests).toHaveLength(2);
+    /** A cancelled run is not finalized by the executor (AC-75). */
     expect(h.finalized).toEqual([]);
+    /** The cancel flag is cleared once the cancellation is handled (AC-75). */
     expect(h.cancels.isRequested(RUN_ID)).toBe(false);
   });
 
@@ -243,6 +254,7 @@ describe('EvalRunExecutor (hermetic, real reviewPullRequest, fake provider)', ()
 
     /** The first case's result is written (flag was raised after its checkpoint); the loop then stops. */
     expect(h.llm.requests).toHaveLength(1);
+    /** A run stopped by the flag is not finalized by the executor (AC-75). */
     expect(h.finalized).toEqual([]);
   });
 
@@ -255,9 +267,13 @@ describe('EvalRunExecutor (hermetic, real reviewPullRequest, fake provider)', ()
 
     /** The second case is `error` with the message, the third still ran, the run is `done`. */
     expect(h.results.map((r) => r.status)).toEqual(['passed', 'error', 'passed']);
+    /** The failed case keeps the thrown message as its error (AC-76). */
     expect(h.results[1]!.error).toBe('model exploded');
+    /** An errored case has no pairs, so it adds nothing to the metrics (AC-76). */
     expect(h.results[1]!.pairs).toEqual([]);
+    /** One scored case is enough for the run to end done (AC-77). */
     expect(h.finalized).toEqual(['done']);
+    /** Progress advances by one per case, including the errored one (AC-76). */
     expect(h.aggregates.map((a) => a.done)).toEqual([1, 2, 3]);
   });
 
@@ -269,6 +285,7 @@ describe('EvalRunExecutor (hermetic, real reviewPullRequest, fake provider)', ()
 
     /** No case was scored, so the final status is `failed`. */
     expect(h.results.map((r) => r.status)).toEqual(['error', 'error']);
+    /** A run with no scored case is finalized as failed (AC-78). */
     expect(h.finalized).toEqual(['failed']);
   });
 
@@ -278,12 +295,19 @@ describe('EvalRunExecutor (hermetic, real reviewPullRequest, fake provider)', ()
 
     /** returned = kept + dropped; the dropped finding has no pair and is not stored. */
     const r = h.results[0]!;
+    /** returned_count counts every finding the model returned (AC-92). */
     expect(r.returned_count).toBe(2);
+    /** dropped_count counts the finding the grounding gate dropped (AC-92). */
     expect(r.dropped_count).toBe(1);
+    /** Only the kept finding is stored (AC-81). */
     expect(r.findings).toHaveLength(1);
+    /** Only the kept finding is paired with an expectation (AC-81). */
     expect(r.pairs).toHaveLength(1);
+    /** The kept finding matches the first expectation (AC-81). */
     expect(r.pairs[0]).toMatchObject({ kind: 'match', expectation_index: 0, finding_index: 0 });
+    /** The case passes because its expectation was matched (AC-81). */
     expect(r.status).toBe('passed');
+    /** The run aggregate reports the dropped finding as one invalid citation (AC-91). */
     expect(h.aggregates.at(-1)!.metrics.invalid_citations).toBe(1);
   });
 
@@ -294,6 +318,7 @@ describe('EvalRunExecutor (hermetic, real reviewPullRequest, fake provider)', ()
 
     /** The status check precedes the first case. */
     expect(h.llm.requests).toHaveLength(0);
+    /** No result is stored for a run that was no longer running (AC-75). */
     expect(h.results).toEqual([]);
   });
 });

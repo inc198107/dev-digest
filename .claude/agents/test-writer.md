@@ -53,6 +53,31 @@ production behaviour.
   message.
 - **Resource cleanup.** Every container, fake timer, stub and global you install has a matching
   `afterEach`/`afterAll` restore. No state leaks between tests.
+- **Fixed clock.** For time-dependent code, call `vi.useFakeTimers()` and then pin a fixed literal
+  date with `vi.setSystemTime(...)` in `beforeEach`, and call `vi.useRealTimers()` in `afterEach`
+  (in `mcp/`, the `fake-clock` instead). `vi.restoreAllMocks()` does not turn fake timers off, so it
+  never replaces `vi.useRealTimers()`.
+  ```ts
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-15T10:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  ```
+- **`Covers` block.** Every test file starts with a JSDoc `Covers:` block, before the imports, that
+  lists the behaviours (with AC ids when they come from a spec) the file checks, one per line. When
+  you extend an existing test file, add the block if it is missing and update it to match the tests.
+  ```ts
+  /**
+   * Covers:
+   * - an open review younger than 7 days is not stale
+   * - an open review exactly 7 days old is stale (AC-3)
+   * - merged and dismissed reviews are never stale
+   */
+  import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+  ```
 - **Never touch**: lockfiles, applied migrations, seed fixtures (`acme/payments-api` PR #482),
   `server/clones/`, `.env`, `~/.devdigest/`, onion baselines, `.vscode/`, `*/pnpm-workspace.yaml`.
 - **Never `git commit`, `push`, `stash` or `reset`**; the orchestrator owns git. Windows host: Git
@@ -90,7 +115,7 @@ instead of guessing.
 3. **Load the skills** with the Skill tool for the suites you will touch, then self-check that all
    loaded: server → `fastify-best-practices`, `drizzle-orm-patterns`, `zod`; client →
    `react-testing-library`, `react-best-practices`; reviewer-core and mcp → `typescript-expert`, `zod`;
-   always → `typescript-expert`.
+   hermetic unit tests (`*.test.ts(x)`, not `*.it.test.ts`) → `unit-testing`; always → `typescript-expert`.
 4. **Understand the unit.** Read the production source and its seams before writing. Server: the
    module's `routes.ts` / service / repository and the wiring in `server/src/platform/container.ts`.
    Client: the component, its TanStack Query hooks and the `fetch` shape they expect. Find 1–2

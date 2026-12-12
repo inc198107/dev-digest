@@ -22,6 +22,7 @@
 
 ## Recurring Errors & Fixes
 <!-- Error message → cause → fix. -->
+- 2026-12-12 · `scripts/litellm-proxy.sh` in CI · `sh: 1: scripts/litellm-proxy.sh: Permission denied` (exit 126) in `pnpm proxy:up` means the file lost mode 100755 — on Windows (`core.fileMode=false`) a `git reset` followed by `git add` re-adds a new file as 100644; check with `git ls-files -s evals/scripts/` and restore with `git update-index --chmod=+x evals/scripts/litellm-proxy.sh`.
 
 ## Session Notes
 <!-- Dated session summaries: what was done, what was learned. -->

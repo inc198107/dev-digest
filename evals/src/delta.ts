@@ -86,7 +86,7 @@ function main(): void {
   for (const id of nodeids) {
     const ta = a.tests[id];
     const tb = b.tests[id];
-    const shortId = id.split(" > ").slice(-1)[0];
+    const shortId = id.split(" > ").at(-1) ?? id;
     rateRow("\n  ", shortId, ta?.pass, tb?.pass);
 
     const practiceTexts = [...new Set([...Object.keys(ta?.practices ?? {}), ...Object.keys(tb?.practices ?? {})])];

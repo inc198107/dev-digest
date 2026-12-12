@@ -28,11 +28,12 @@ import { aggregate, loadRecords, recordCount, type NodeAggregate, type Stats } f
 function resolveEvalPatterns(args: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < args.length; i++) {
-    const a = args[i];
+    const a = args[i]!;
     // Preserve flags and the value that follows a value-taking flag (e.g. -t <pattern>).
     if (a.startsWith("-")) {
       out.push(a);
-      if (a === "-t" || a === "--testNamePattern") out.push(args[++i]);
+      const value = a === "-t" || a === "--testNamePattern" ? args[++i] : undefined;
+      if (value !== undefined) out.push(value);
       continue;
     }
     if (existsSync(a) && statSync(a).isDirectory()) {
@@ -77,7 +78,7 @@ async function main(): Promise<void> {
   let label: string | undefined;
   const vitestArgs: string[] = [];
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
+    const a = argv[i]!;
     if (a === "-n" || a === "--times") times = Number(argv[++i]);
     else if (a === "--label") label = argv[++i];
     else vitestArgs.push(a);
@@ -119,7 +120,7 @@ async function main(): Promise<void> {
   if (nodeids.length === 0) {
     console.log("  (no records produced — check the pattern / -t filter)");
   }
-  for (const id of nodeids) printTest(tests[id], times);
+  for (const id of nodeids) printTest(tests[id]!, times);
 
   if (label) {
     const git = gitInfo();

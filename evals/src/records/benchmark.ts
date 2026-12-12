@@ -75,7 +75,7 @@ async function main(): Promise<void> {
   let label: string | undefined;
   const vitestArgs: string[] = [];
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
+    const a = argv[i]!;
     if (a === "-n" || a === "--runs" || a === "--times") times = Number(argv[++i]);
     else if (a === "--label") label = argv[++i];
     else vitestArgs.push(a);

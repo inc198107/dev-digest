@@ -120,7 +120,7 @@ function main(): void {
     if (!name) return void console.error("usage: pnpm eval:scaffold --agent <agent-name>");
     return scaffold("agents", name);
   }
-  scaffold("skills", argv[0]);
+  scaffold("skills", argv[0]!);
 }
 
 main();

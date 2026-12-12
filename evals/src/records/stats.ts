@@ -121,7 +121,7 @@ export function aggregate(records: EvalRecord[]): Record<string, NodeAggregate> 
 
     out[nodeid] = {
       nodeid,
-      label: rows[rows.length - 1].label,
+      label: rows[rows.length - 1]!.label,
       pass: series(passed, rows.length),
       practices,
       metrics: {

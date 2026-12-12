@@ -43,9 +43,11 @@ function main() {
   }
   const ids = args.length === 2 ? args : [...runs.keys()].slice(-2);
   if (ids.length < 2) return console.log("Need at least two runs to compare.");
-  const [a, b] = ids.map((id) => runs.get(id)!);
-  console.log(`A ${ids[0]}  sha ${a.sha}`);
-  console.log(`B ${ids[1]}  sha ${b.sha}`);
+  const [idA, idB] = ids as [string, string];
+  const a = runs.get(idA)!;
+  const b = runs.get(idB)!;
+  console.log(`A ${idA}  sha ${a.sha}`);
+  console.log(`B ${idB}  sha ${b.sha}`);
   if (a.sha === b.sha) console.log("note: same git sha — differences are run-to-run noise, not a version change.");
 
   const gained: string[] = [];

@@ -58,7 +58,7 @@ export function agentTools(agentName: string): string[] {
   const frontmatter = fmEnd !== -1 ? md.slice(0, fmEnd) : "";
   const line = frontmatter.match(/^tools:\s*(.+)$/m);
   if (!line) return [];
-  const raw = line[1].trim();
+  const raw = (line[1] ?? "").trim();
   if (raw === "*" || /all tools/i.test(raw)) return [...READONLY_FALLBACK];
   return raw
     .split(",")

@@ -31,6 +31,7 @@ export function AgentEvalView({ agentId }: { agentId: string }) {
   const runsQ = useEvalRuns(agentId);
   const casesQ = useEvalCases(agentId);
   const activeRun = useActiveEvalRun(agentId);
+  const blockedHintId = React.useId();
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [openRunId, setOpenRunId] = React.useState<string | null>(null);
 
@@ -103,12 +104,21 @@ export function AgentEvalView({ agentId }: { agentId: string }) {
               onChange={(id) => router.push(`${AGENT_EVAL_HREF}${id}`)}
             />
           </label>
+          {blockedHint ? (
+            <span id={blockedHintId} style={s.hint}>
+              {blockedHint}
+            </span>
+          ) : null}
           <Button
             kind="primary"
             icon="Play"
-            disabled={!!blockedHint}
+            aria-disabled={blockedHint ? "true" : undefined}
+            aria-describedby={blockedHint ? blockedHintId : undefined}
             title={blockedHint}
-            onClick={() => setConfirmOpen(true)}
+            onClick={() => {
+              if (blockedHint) return;
+              setConfirmOpen(true);
+            }}
           >
             {t("agentPage.runEval")}
           </Button>

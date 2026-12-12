@@ -17,14 +17,7 @@ export const s = {
   name: { fontSize: 13.5, fontWeight: 600, wordBreak: "break-word" } satisfies CSSProperties,
   more: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   summary: { fontSize: 12.5, color: "var(--text-secondary)" } satisfies CSSProperties,
-  actions: { display: "flex", alignItems: "center", gap: 6 } satisfies CSSProperties,
+  actions: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } satisfies CSSProperties,
   error: { flexBasis: "100%", fontSize: 12.5, color: "var(--crit)" } satisfies CSSProperties,
-  srOnly: {
-    position: "absolute",
-    width: 1,
-    height: 1,
-    overflow: "hidden",
-    clip: "rect(0 0 0 0)",
-    whiteSpace: "nowrap",
-  } satisfies CSSProperties,
+  hint: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
 } as const;

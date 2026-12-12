@@ -40,9 +40,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
             refetchOnWindowFocus: false,
           },
         },
-        // Global error surfacing (errors anywhere → toast). Mutations toast
-        // (they are user actions) unless `meta.skipToast` returns true. Queries only toast on network/5xx —
-        // expected 4xx like a 404 "no tour yet" stay silent for inline empty states.
+        /**
+         * Global error surfacing (errors anywhere → toast). Mutations toast (they are user actions)
+         * unless `meta.skipToast` returns true. Queries only toast on network/5xx; expected 4xx like a
+         * 404 "no tour yet" stay silent for inline empty states.
+         */
         queryCache: new QueryCache({
           onError: (err) => {
             const status = err instanceof ApiError ? err.status : 500;

@@ -96,8 +96,16 @@ describe("AgentEvalView", () => {
 
     const btn = await screen.findByRole("button", { name: "Run eval" });
     await vi.waitFor(() => expect(stub.calls).toContain(`${CASES}`));
-    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).toHaveAccessibleDescription("No active cases to run");
     expect(btn).toHaveAttribute("title", "No active cases to run");
+    /** The reason is visible text next to the button and the button stays focusable. */
+    expect(screen.getByText("No active cases to run")).toBeVisible();
+    btn.focus();
+    expect(btn).toHaveFocus();
+    await user.click(btn);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(stub.calls.some((c) => c.startsWith("POST"))).toBe(false);
 
     cleanup();
     clearClients();
@@ -105,7 +113,7 @@ describe("AgentEvalView", () => {
     happy();
     renderWithProviders(<AgentEvalView agentId="a1" />);
     const enabled = await screen.findByRole("button", { name: "Run eval" });
-    await vi.waitFor(() => expect(enabled).toBeEnabled());
+    await vi.waitFor(() => expect(enabled).not.toHaveAttribute("aria-disabled"));
     await user.click(enabled);
 
     const dialog = await screen.findByRole("dialog", { name: "Run eval" });
@@ -118,9 +126,14 @@ describe("AgentEvalView", () => {
     renderWithProviders(<AgentEvalView agentId="a1" />);
 
     expect(await screen.findByText("2 / 5 cases")).toBeInTheDocument();
+    const user = userEvent.setup();
     const btn = screen.getByRole("button", { name: "Run eval" });
     await vi.waitFor(() => expect(btn).toHaveAttribute("title", "A run is in progress"));
-    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).toHaveAccessibleDescription("A run is in progress");
+    await user.click(btn);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(stub.calls.some((c) => c.startsWith("POST"))).toBe(false);
   });
 
   it("SPEC-05 AC-104 AC-111 reviewed values show on the KPI cards and opening a history row mounts the run results panel", async () => {

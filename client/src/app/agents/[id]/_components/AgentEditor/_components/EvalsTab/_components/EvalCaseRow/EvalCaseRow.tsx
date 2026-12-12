@@ -81,17 +81,20 @@ export function EvalCaseRow({
         <Button
           size="sm"
           icon="Play"
-          disabled={runHint !== null}
           loading={start.isPending}
+          aria-disabled={runHint ? "true" : undefined}
           title={runHint ?? undefined}
           aria-label={t("evalsTab.runLabel", { name: item.name })}
           aria-describedby={runHint ? hintId : undefined}
-          onClick={() => start.mutate({ caseIds: [item.id] })}
+          onClick={() => {
+            if (runHint) return;
+            start.mutate({ caseIds: [item.id] });
+          }}
         >
           {t("evalsTab.run")}
         </Button>
         {runHint ? (
-          <span id={hintId} style={s.srOnly}>
+          <span id={hintId} style={s.hint}>
             {runHint}
           </span>
         ) : null}

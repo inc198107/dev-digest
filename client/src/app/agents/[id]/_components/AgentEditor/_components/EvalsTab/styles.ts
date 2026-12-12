@@ -8,6 +8,7 @@ export const s = {
   h2: { fontSize: 18, fontWeight: 700 } satisfies CSSProperties,
   subtitle: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
   link: { fontSize: 13, color: "var(--accent-text)", textDecoration: "underline" } satisfies CSSProperties,
+  hint: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   note: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
   notFound: {
     padding: "8px 12px",

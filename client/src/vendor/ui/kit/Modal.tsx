@@ -1,6 +1,6 @@
 import React from "react";
 import { IconBtn } from "../primitives";
-import { focusScopeKeyDown, useFocusScope } from "./focus-scope";
+import { useFocusScope } from "./focus-scope";
 
 /**
  * Centered dialog. `trapFocus` is opt-in (default false, so existing modals keep their
@@ -26,8 +26,7 @@ export function Modal({
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
-  useFocusScope(panelRef, trapFocus);
-  const onKeyDown = focusScopeKeyDown(panelRef, onClose);
+  useFocusScope(panelRef, trapFocus, onClose);
 
   return (
     <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 50, padding: 28 }}>
@@ -40,7 +39,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
-        {...(trapFocus ? { tabIndex: -1, onKeyDown } : {})}
+        {...(trapFocus ? { tabIndex: -1 } : {})}
         style={{
           outline: "none",
           position: "relative",

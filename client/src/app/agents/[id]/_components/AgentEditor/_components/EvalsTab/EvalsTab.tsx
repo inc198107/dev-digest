@@ -30,6 +30,7 @@ export function EvalsTab({ agent }: { agent: Agent }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const caseId = params.get(CASE_PARAM);
+  const runAllHintId = React.useId();
   const [confirmingRun, setConfirmingRun] = React.useState(false);
 
   const cases = useEvalCases(agent.id);
@@ -58,12 +59,21 @@ export function EvalsTab({ agent }: { agent: Agent }) {
         <Link href={`/eval/agents/${agent.id}`} style={s.link}>
           {t("evalsTab.viewDashboard")}
         </Link>
+        {runAllHint ? (
+          <span id={runAllHintId} style={s.hint}>
+            {runAllHint}
+          </span>
+        ) : null}
         <Button
           kind="primary"
           icon="Play"
-          disabled={runAllHint !== null}
+          aria-disabled={runAllHint ? "true" : undefined}
+          aria-describedby={runAllHint ? runAllHintId : undefined}
           title={runAllHint ?? undefined}
-          onClick={() => setConfirmingRun(true)}
+          onClick={() => {
+            if (runAllHint) return;
+            setConfirmingRun(true);
+          }}
         >
           {t("evalsTab.runAll")}
         </Button>

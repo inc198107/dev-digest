@@ -179,7 +179,7 @@ describe("EvalsTab", () => {
     expect(first.getByText("+2")).toBeInTheDocument();
     expect(first.getByText("passed")).toBeInTheDocument();
     expect(first.getByText("expected 3, matched 2 · 1 near-miss")).toBeInTheDocument();
-    expect(first.getByRole("button", { name: "Run stripe-key-leak" })).toBeEnabled();
+    expect(first.getByRole("button", { name: "Run stripe-key-leak" })).not.toHaveAttribute("aria-disabled");
     expect(first.getByRole("button", { name: "Edit stripe-key-leak" })).toBeVisible();
     expect(first.getByRole("button", { name: "Delete stripe-key-leak" })).toBeVisible();
     expect(within(rows[1]!).getByText("draft")).toBeInTheDocument();
@@ -286,18 +286,29 @@ describe("EvalsTab", () => {
 
   it("SPEC-05 AC-50 disables Run of a draft with the hint", async () => {
     handlers["GET /agents/a1/eval-cases"] = () => json(200, [summary({ status: "draft" })]);
-    renderTab();
+    const user = renderTab();
 
     const btn = await screen.findByRole("button", { name: "Run stripe-key-leak" });
-    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute("aria-disabled", "true");
     expect(btn).toHaveAccessibleDescription("Confirm the draft first");
     expect(btn).toHaveAttribute("title", "Confirm the draft first");
+    /** The reason is visible text next to the button, not only a tooltip. */
+    expect(screen.getByText("Confirm the draft first")).toBeVisible();
+    /** The blocked button stays focusable so keyboard users reach the hint. */
+    btn.focus();
+    expect(btn).toHaveFocus();
+    await user.click(btn);
+    expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(false);
   });
 
   it("SPEC-05 AC-53 AC-68 Run all evals is disabled without active cases; otherwise a dialog with count and cost starts the run", async () => {
     handlers["GET /agents/a1/eval-cases"] = () => json(200, [summary({ status: "draft" })]);
-    renderTab();
-    expect(await screen.findByRole("button", { name: "Run all evals" })).toBeDisabled();
+    const blockedUser = renderTab();
+    const blocked = await screen.findByRole("button", { name: "Run all evals" });
+    expect(blocked).toHaveAttribute("aria-disabled", "true");
+    expect(blocked).toHaveAccessibleDescription("No active cases to run");
+    await blockedUser.click(blocked);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     cleanup();
 
     handlers["GET /agents/a1/eval-cases"] = () => json(200, [summary(), summary({ id: "c2", name: "two" })]);
@@ -305,7 +316,7 @@ describe("EvalsTab", () => {
     handlers["POST /agents/a1/eval-runs"] = () => json(202, run());
     const user = renderTab();
     await screen.findByText("two");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Run all evals" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Run all evals" })).not.toHaveAttribute("aria-disabled"));
     await user.click(screen.getByRole("button", { name: "Run all evals" }));
 
     const dialog = screen.getByRole("dialog", { name: "Run eval" });
@@ -319,11 +330,19 @@ describe("EvalsTab", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let done = 1;
     handlers["GET /agents/a1/eval-runs"] = () => json(200, history({ runs: [run({ cases_done: done })] }));
-    renderTab();
+    const user = renderTab();
 
     expect(await screen.findByText("1 / 5 cases")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run all evals" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Run stripe-key-leak" })).toBeDisabled();
+    const runAll = screen.getByRole("button", { name: "Run all evals" });
+    const runCase = screen.getByRole("button", { name: "Run stripe-key-leak" });
+    expect(runAll).toHaveAttribute("aria-disabled", "true");
+    expect(runAll).toHaveAccessibleDescription("A run is in progress");
+    expect(runCase).toHaveAttribute("aria-disabled", "true");
+    expect(runCase).toHaveAccessibleDescription("A run is in progress");
+    await user.click(runAll);
+    await user.click(runCase);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(false);
 
     done = 3;
     await act(async () => {

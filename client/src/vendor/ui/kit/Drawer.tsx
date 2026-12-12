@@ -1,6 +1,6 @@
 import React from "react";
 import { IconBtn } from "../primitives";
-import { focusScopeKeyDown, useFocusScope } from "./focus-scope";
+import { useFocusScope } from "./focus-scope";
 
 /**
  * Side drawer. `trapFocus` is opt-in (default false, so existing drawers keep their
@@ -25,9 +25,7 @@ export function Drawer({
   trapFocus?: boolean;
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
-  useFocusScope(panelRef, trapFocus);
-
-  const onKeyDown = focusScopeKeyDown(panelRef, onClose);
+  useFocusScope(panelRef, trapFocus, onClose);
 
   return (
     <div style={{ position: "fixed", inset: 0, display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
@@ -39,7 +37,7 @@ export function Drawer({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        {...(trapFocus ? { tabIndex: -1, onKeyDown } : {})}
+        {...(trapFocus ? { tabIndex: -1 } : {})}
         style={{
           outline: "none",
           position: "relative",

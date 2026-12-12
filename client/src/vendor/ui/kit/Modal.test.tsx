@@ -66,6 +66,72 @@ describe("Modal", () => {
     expect(opener).toHaveFocus();
   });
 
+  it("SPEC-05 AC-146 Escape still closes the modal after the focused button becomes disabled", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    function Pending() {
+      const [pending, setPending] = React.useState(false);
+      return (
+        <Modal title="Confirm" trapFocus onClose={onClose}>
+          <button disabled={pending} onClick={() => setPending(true)}>
+            confirm
+          </button>
+        </Modal>
+      );
+    }
+    render(<Pending />);
+    await user.click(screen.getByRole("button", { name: "confirm" }));
+    /** The clicked button is now disabled, so focus is no longer on an enabled control. */
+    expect(screen.getByRole("button", { name: "confirm" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    /** Escape reaches the document-level handler and closes the dialog anyway. */
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("SPEC-05 AC-146 Escape and Tab keep working after the focused button unmounts", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    function Swap() {
+      const [done, setDone] = React.useState(false);
+      return (
+        <Modal title="Draft" trapFocus onClose={onClose}>
+          {done ? <button key="after">after</button> : <button key="retry" onClick={() => setDone(true)}>retry</button>}
+        </Modal>
+      );
+    }
+    render(<Swap />);
+    await user.click(screen.getByRole("button", { name: "retry" }));
+    /** Focus fell to body when the focused button was replaced. */
+    expect(document.body).toHaveFocus();
+    await user.tab();
+    /** Tab with focus outside the panel moves it back inside. */
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard("{Escape}");
+    /** Escape closes the dialog even with focus on body. */
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("SPEC-05 AC-146 with stacked traps Escape closes only the topmost dialog", async () => {
+    const user = userEvent.setup();
+    const closeOuter = vi.fn();
+    const closeInner = vi.fn();
+    render(
+      <>
+        <Modal title="Outer" trapFocus onClose={closeOuter}>
+          <button>outer-btn</button>
+        </Modal>
+        <Modal title="Inner" trapFocus onClose={closeInner}>
+          <button>inner-btn</button>
+        </Modal>
+      </>,
+    );
+    await user.keyboard("{Escape}");
+    /** Only the topmost trap reacts. */
+    expect(closeInner).toHaveBeenCalledTimes(1);
+    expect(closeOuter).not.toHaveBeenCalled();
+  });
+
   it("SPEC-05 AC-146 without trapFocus Escape does not close the modal", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

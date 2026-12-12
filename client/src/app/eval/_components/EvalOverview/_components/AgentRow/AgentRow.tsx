@@ -10,7 +10,8 @@ import { s } from "../../styles";
 
 /**
  * One agent of the overview: name, model, headline, recall sparkline and the headline metrics;
- * the whole row is a link to the agent's eval dashboard (SPEC-05 AC-125..AC-127).
+ * the whole row is a link to the agent's eval dashboard (SPEC-05 AC-125..AC-127). Each metric carries
+ * a visible caption, and the link's description repeats them, because its label names only the agent.
  * @param props.agent The dashboard agent.
  * @returns The row.
  */
@@ -19,6 +20,12 @@ export function AgentRow({ agent }: { agent: EvalDashboardAgent }) {
   const dash = t("common.dash");
   const h = agent.headline;
   const pct = (v: number | null | undefined) => formatRatio(v) ?? dash;
+  const idBase = React.useId();
+  const metrics = [
+    { key: "recall", label: t("common.metrics.recall"), value: pct(h?.recall) },
+    { key: "precision", label: t("common.metrics.precision"), value: pct(h?.precision) },
+    { key: "citation", label: t("history.columns.citation"), value: pct(h?.citation_accuracy) },
+  ].map((m) => ({ ...m, id: `${idBase}-${m.key}` }));
 
   let headline: string;
   if (!h) {
@@ -42,6 +49,7 @@ export function AgentRow({ agent }: { agent: EvalDashboardAgent }) {
       <Link
         href={`${AGENT_EVAL_HREF}${agent.agent_id}`}
         aria-label={t("dashboard.openAgent", { name: agent.agent_name })}
+        aria-describedby={metrics.map((m) => m.id).join(" ")}
         style={s.rowLink}
       >
         <span style={s.cell}>
@@ -52,9 +60,12 @@ export function AgentRow({ agent }: { agent: EvalDashboardAgent }) {
         <span style={s.cell} aria-hidden="true">
           <Sparkline data={agent.recall_trend} w={SPARKLINE_SIZE.w} h={SPARKLINE_SIZE.h} />
         </span>
-        <span style={s.metric}>{pct(h?.recall)}</span>
-        <span style={s.metric}>{pct(h?.precision)}</span>
-        <span style={s.metric}>{pct(h?.citation_accuracy)}</span>
+        {metrics.map((m) => (
+          <span key={m.key} id={m.id} style={s.metric}>
+            <span style={s.metricLabel}>{m.label}</span>{" "}
+            <span>{m.value}</span>
+          </span>
+        ))}
       </Link>
     </li>
   );

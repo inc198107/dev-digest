@@ -1,6 +1,7 @@
 /**
  * Covers:
  * - agent rows show model, headline, metrics and a keyboard-reachable link (AC-125, AC-126, AC-127)
+ * - each row metric is captioned and part of the link's description (AC-126)
  * - the agent row sparkline plots exactly the non-null recall_trend values (AC-126)
  * - headline version and date come from the agent (AC-125)
  * - recent runs are limited to 6, newest first (AC-128, AC-145)
@@ -181,6 +182,19 @@ describe("EvalOverview", () => {
 
     await user.tab();
     expect(link).toHaveFocus();
+  });
+
+  it("SPEC-05 AC-126 each headline metric of an agent row is captioned and the link describes all three", async () => {
+    handlers[DASHBOARD_URL] = () => json(200, dashboard({ agents: [agent({ headline: metrics() })] }));
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Open eval dashboard of Security" });
+    /** Three bare percentages cannot be told apart: each carries its metric name on screen. */
+    expect(within(link).getByText("Recall")).toBeInTheDocument();
+    expect(within(link).getByText("Precision")).toBeInTheDocument();
+    expect(within(link).getByText("Citation")).toBeInTheDocument();
+    /** The link's label names only the agent, so its description carries the metrics for screen readers. */
+    expect(link).toHaveAccessibleDescription(/Recall 80%.*Precision 75%.*Citation 100%/);
   });
 
   it("SPEC-05 AC-126 the agent row sparkline plots the non-null recall_trend values only", async () => {

@@ -11,6 +11,13 @@ export const s = {
   table: { width: "100%", borderCollapse: "collapse" } satisfies CSSProperties,
   th: { textAlign: "left", fontSize: 12, fontWeight: 600, color: "var(--text-muted)", padding: "6px 10px", borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
   td: { padding: "8px 10px", borderBottom: "1px solid var(--border)", fontVariantNumeric: "tabular-nums" } satisfies CSSProperties,
+  /** Row header (metric name): a `<th>` centres by default, so it is aligned with its column head. */
+  rowHead: {
+    padding: "8px 10px",
+    borderBottom: "1px solid var(--border)",
+    textAlign: "left",
+    fontWeight: 500,
+  } satisfies CSSProperties,
   section: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
   h3: { fontSize: 13, fontWeight: 600, color: "var(--text-secondary)" } satisfies CSSProperties,
   list: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 } satisfies CSSProperties,

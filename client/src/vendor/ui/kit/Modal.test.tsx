@@ -142,4 +142,21 @@ describe("Modal", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
+
+  it("SPEC-05 AC-7 AC-39 a modal opened inside a dimmed card renders in document.body, outside the card", async () => {
+    const user = userEvent.setup();
+    render(
+      <div data-testid="dimmed-card" style={{ opacity: 0.6 }}>
+        <Host trapFocus onClose={vi.fn()} />
+      </div>,
+    );
+    await user.click(screen.getByRole("button", { name: "opener" }));
+    const dialog = screen.getByRole("dialog", { name: "Add case" });
+    /** The card's opacity and stacking context must not reach the dialog, so it is not a descendant of the card. */
+    expect(screen.getByTestId("dimmed-card")).not.toContainElement(dialog);
+    /** The overlay is a direct child of body: nothing between it and the page root can dim or cover it. */
+    expect(dialog.parentElement?.parentElement).toBe(document.body);
+    /** The focus scope still runs for a portaled panel: the panel holds focus on open. */
+    expect(dialog).toHaveFocus();
+  });
 });

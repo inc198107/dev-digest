@@ -37,7 +37,16 @@ export const s = {
     textOverflow: "ellipsis",
   } satisfies CSSProperties,
   headline: { fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
-  metric: { fontSize: 13, fontVariantNumeric: "tabular-nums", textAlign: "right" } satisfies CSSProperties,
+  metric: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    gap: 2,
+    fontSize: 13,
+    fontVariantNumeric: "tabular-nums",
+  } satisfies CSSProperties,
+  /** Caption above a headline metric value, so the three numbers of a row are told apart. */
+  metricLabel: { fontSize: 11, color: "var(--text-muted)", whiteSpace: "nowrap" } satisfies CSSProperties,
   table: { width: "100%", borderCollapse: "collapse", fontSize: 13 } satisfies CSSProperties,
   th: {
     textAlign: "left",

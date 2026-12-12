@@ -33,6 +33,7 @@
 - 2026-12-08 · repo-name fallback in tests that mock `@/lib/repo-context` · Set `repoState.repos` to a list WITHOUT the active repo id to reach the "this repo" fallback — an empty `repos` renders the no-repo state instead of the panel.
 - 2026-12-12 · kit `Modal`/`Drawer` `trapFocus` (`src/vendor/ui/kit/focus-scope.ts`) · Never add a panel-level `onKeyDown` for dialog keys — `useFocusScope` handles Escape/Tab with a document listener and a trap stack (only the topmost trap acts); a panel handler stops firing once focus falls to `body`, which happens when the focused button turns `disabled`/`loading` or unmounts.
 - 2026-12-12 · blocked actions with a reason (`EvalCaseRow`, EvalsTab Run all, `AgentEvalView` Run eval, `EvalCaseAction`) · Use `aria-disabled="true"` + a no-op click + `aria-describedby` on a visible hint, keep real `disabled` only for in-flight `loading` — a native `disabled` button is skipped by Tab, so its `title`/sr-only hint never reaches keyboard users; assert `toHaveAttribute("aria-disabled", "true")` + `toHaveAccessibleDescription`, since `toBeEnabled()`/`toBeDisabled()` ignore `aria-disabled`.
+- 2026-12-13 · `lib/hooks/eval.ts` `useEvalRuns` · Invalidate `evalKeys.cases(agentId)`, `["eval","case"]` and the dashboard when a polled run goes from `running` to a terminal status — only the runs query polls, and the start mutation invalidates while the run is still running, so the Evals tab kept "never run" and empty metrics after a finished run until a reload.
 
 ## Tool & Library Notes
 <!-- Dependency quirks: versions, flags, platform issues. -->
@@ -49,6 +50,7 @@
 - 2026-12-05 · `@devdigest/ui` icons · There is no `ChevronUp`; rotate `ChevronDown` 180° for an open state (`components/brief/RiskAreas`).
 - 2026-12-12 · kit `Modal` in RTL · Query its close button with `getAllByRole("button", { name: "Close" }).at(-1)` — the header X and the footer button share the accessible name.
 - 2026-12-12 · `@devdigest/ui` `LineChart` markers (`eval/agents/[id]/_components/TrendChart/helpers.ts`) · Type them as `ComponentProps<typeof LineChart>["markers"]` — the barrel does not export the marker type.
+- 2026-12-13 · `@devdigest/ui` `LineChart` y-axis on a 0..1 domain (`TrendChart`) · Format ticks with `formatYTick`, not `toFixed(1)` — Recharts picks quarter ticks there, and one decimal labelled 0.75 and 0.25 as "0.8" and "0.3".
 
 ## Recurring Errors & Fixes
 <!-- Error message → cause → fix. -->
@@ -58,6 +60,8 @@
 - 2026-11-22 · `@devdigest/shared` runtime imports · Import only types from `@devdigest/shared` in client code (`import type …`); derive value lists with a typed literal such as `Record<Severity, true>` — a value import (`Severity.options`) made the Next dev build fail with "Module not found: Can't resolve './contracts/findings.js'" (the barrel uses `.js` specifiers) while `pnpm test` and `pnpm typecheck` both passed, so open the page in `pnpm dev` after touching shared imports.
 - 2026-11-27 · kit/Modal, kit/SearchableSelect · A popup inside a `Modal` (its body is `overflow: auto`) is clipped at the footer and adds a body scrollbar when positioned `absolute` → render it as `popover="manual"` + `showPopover()` with `position: fixed` coordinates from the trigger rect, recomputed on `resize` and capture-phase `scroll`, as `SearchableSelect` does (also flips above when space below is short).
 - 2026-12-12 · `FindingCard` / `DiffTab` tests with an `agentId` and an accepted or dismissed finding · Wrap the render in `QueryClientProvider`, load the `eval` messages and mock `next/navigation` — `EvalCaseAction` now renders there and calls `useCreateEvalCase`/`useRouter`, so the old bare render fails.
+- 2026-12-13 · kit `Modal`/`Drawer` (`src/vendor/ui/kit/portal.tsx` `OverlayPortal`) · Keep overlays portaled to `document.body` — rendered inline inside a decided `FindingCard` (`opacity: 0.6`), the `position: fixed; z-index: 50` dialog took the card's opacity and stacking context: translucent, later cards painted over it and caught clicks. jsdom has no layout, so assert placement instead (`dialog.parentElement.parentElement === document.body`).
+- 2026-12-13 · `overflowX: auto` table wrappers with sr-only labels (`eval/agents/[id]/_components/RunHistory/styles.ts` `scroll`) · Give the wrapper `position: relative` — a `position: absolute` sr-only span otherwise resolves against an outer box, escapes the scroll clip and widens the whole page (document scrollWidth 1412 vs clientWidth 1243 on `/eval/agents/:id`).
 
 ## Session Notes
 <!-- Dated session summaries: what was done, what was learned. -->

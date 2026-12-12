@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import { LineChart } from "./LineChart";
+import { LineChart, formatYTick } from "./LineChart";
 
 afterEach(cleanup);
 
@@ -36,5 +36,14 @@ describe("LineChart", () => {
     expect(screen.getByRole("img", { name: "Start" }).style.left).toBe("0%");
     expect(screen.getByRole("img", { name: "Prompt changed" }).style.left).toBe("50%");
     expect(screen.getByRole("img", { name: "End" }).style.left).toBe("100%");
+  });
+});
+
+describe("formatYTick", () => {
+  it("SPEC-05 AC-131 labels quarter ticks of the 0..1 trend axis exactly", () => {
+    /** Ticks of a 0..1 domain are 0, 0.25, 0.5, 0.75, 1: none may be rounded to a neighbouring value. */
+    expect([0, 0.25, 0.5, 0.75, 1].map(formatYTick)).toEqual(["0.0", "0.25", "0.5", "0.75", "1.0"]);
+    /** Tenth ticks of the default 0.6..1 domain keep their one-decimal labels. */
+    expect([0.6, 0.7, 0.8, 0.9].map(formatYTick)).toEqual(["0.6", "0.7", "0.8", "0.9"]);
   });
 });

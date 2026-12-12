@@ -20,6 +20,7 @@
  */
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api";
 import type {
@@ -94,17 +95,32 @@ export function useEvalCase(id: string | null | undefined) {
 }
 
 /**
+ * Run history of an agent. When a polled `running` run reaches a terminal status, the case list,
+ * the open case and the dashboard are invalidated: they carry each case's last result and the
+ * latest runs, and nothing else refetches them once the run ends (SPEC-05 AC-26, AC-52, AC-125).
  * @param agentId The agent, or null/undefined to stay idle.
  * @returns Run history; polled every 3 s while a run is `running` (SPEC-05 AC-73).
  */
 export function useEvalRuns(agentId: string | null | undefined) {
-  return useQuery({
+  const qc = useQueryClient();
+  const query = useQuery({
     queryKey: evalKeys.runs(agentId ?? ""),
     queryFn: () => api.get<EvalRunHistory>(`/agents/${agentId}/eval-runs`),
     enabled: !!agentId,
     refetchInterval: (q) =>
       q.state.data?.runs.some((r) => r.status === "running") ? EVAL_POLL_MS : false,
   });
+  const running = query.data?.runs.some((r) => r.status === "running") ?? false;
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current && !running && agentId) {
+      qc.invalidateQueries({ queryKey: evalKeys.cases(agentId) });
+      qc.invalidateQueries({ queryKey: ["eval", "case"] });
+      qc.invalidateQueries({ queryKey: evalKeys.dashboard() });
+    }
+    wasRunning.current = running;
+  }, [running, agentId, qc]);
+  return query;
 }
 
 /**

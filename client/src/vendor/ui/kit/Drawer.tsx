@@ -1,21 +1,10 @@
 import React from "react";
 import { IconBtn } from "../primitives";
 import { useFocusScope } from "./focus-scope";
+import { OverlayPortal } from "./portal";
 
-/**
- * Side drawer. `trapFocus` is opt-in (default false, so existing drawers keep their
- * behaviour): when true the panel takes focus on open, Tab/Shift+Tab cycle inside it,
- * Escape calls `onClose`, and focus returns to the opener on unmount.
- */
-export function Drawer({
-  width = 720,
-  title,
-  subtitle,
-  onClose,
-  children,
-  footer,
-  trapFocus = false,
-}: {
+/** Props of {@link Drawer}. */
+interface DrawerProps {
   width?: number;
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -23,7 +12,38 @@ export function Drawer({
   children?: React.ReactNode;
   footer?: React.ReactNode;
   trapFocus?: boolean;
-}) {
+}
+
+/**
+ * Side drawer, rendered into `document.body` so an ancestor's opacity or stacking context cannot
+ * dim it or paint over it. `trapFocus` is opt-in (default false, so existing drawers keep their
+ * behaviour): when true the panel takes focus on open, Tab/Shift+Tab cycle inside it,
+ * Escape calls `onClose`, and focus returns to the opener on unmount.
+ * @param props The drawer props.
+ * @returns The drawer portal.
+ */
+export function Drawer(props: DrawerProps) {
+  return (
+    <OverlayPortal>
+      <DrawerOverlay {...props} />
+    </OverlayPortal>
+  );
+}
+
+/**
+ * The drawer itself; mounted only once the portal renders, so the focus scope sees the panel.
+ * @param props The drawer props.
+ * @returns The overlay with the drawer panel.
+ */
+function DrawerOverlay({
+  width = 720,
+  title,
+  subtitle,
+  onClose,
+  children,
+  footer,
+  trapFocus = false,
+}: DrawerProps) {
   const panelRef = React.useRef<HTMLDivElement>(null);
   useFocusScope(panelRef, trapFocus, onClose);
 

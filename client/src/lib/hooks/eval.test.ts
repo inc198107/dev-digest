@@ -150,6 +150,26 @@ describe("eval hooks", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("SPEC-05 AC-26 AC-52 when a polled run finishes, the case list, the open case and the dashboard are invalidated", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const calls = stubFetch((_c, i) => [200, history(i === 0 ? "running" : "done")]);
+    seed(evalKeys.cases(AGENT), evalKeys.case("case-1"), evalKeys.dashboard());
+    renderHook(() => useEvalRuns(AGENT), { wrapper });
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    /** While the run is still running, the last results are not refetched yet. */
+    expect(isInvalidated(evalKeys.cases(AGENT))).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+    });
+    await waitFor(() => expect(calls).toHaveLength(2));
+    /** The run reached `done`: every query that shows a case's last result is stale now. */
+    await waitFor(() => expect(isInvalidated(evalKeys.cases(AGENT))).toBe(true));
+    expect(isInvalidated(evalKeys.case("case-1"))).toBe(true);
+    expect(isInvalidated(evalKeys.dashboard())).toBe(true);
+  });
+
   it("SPEC-05 AC-19 create and delete mark the PR reviews and the case list invalidated", async () => {
     stubFetch((c) => (c.method === "DELETE" ? [204, null] : [201, evalCase()]));
     seed(["reviews", PR], evalKeys.cases(AGENT));

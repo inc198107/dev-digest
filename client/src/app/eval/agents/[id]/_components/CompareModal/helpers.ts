@@ -17,13 +17,18 @@ export function metricsOf(compare: EvalCompare, mode: MetricsMode): EvalCompareM
   return compare[mode];
 }
 
+/** Below this many dollars four decimals round to "$0.0000", so the amount gets six. */
+const SUB_CENT_FRACTION = 0.0001;
+
 /**
  * @param usd A cost delta in dollars.
- * @returns The signed amount ("+$0.02", "-$0.0100", "$0.00"), or null when unknown.
+ * @returns The signed amount ("+$0.02", "-$0.0100", "-$0.000035", "$0.00"), or null when unknown.
  */
 export function formatCostDelta(usd: number | null | undefined): string | null {
   if (usd == null || Number.isNaN(usd)) return null;
-  const abs = formatCost(Math.abs(usd));
+  const magnitude = Math.abs(usd);
+  const abs =
+    magnitude > 0 && magnitude < SUB_CENT_FRACTION ? `$${magnitude.toFixed(6)}` : formatCost(magnitude);
   if (abs == null || usd === 0) return abs;
   return `${usd > 0 ? "+" : "-"}${abs}`;
 }

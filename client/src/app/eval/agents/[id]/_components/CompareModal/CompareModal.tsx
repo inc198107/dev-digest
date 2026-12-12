@@ -118,7 +118,7 @@ function CompareBody({ data }: { data: EvalCompare }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.label}>
-              <th style={s.td} scope="row">
+              <th style={s.rowHead} scope="row">
                 {r.label}
               </th>
               <td style={s.td}>{r.old}</td>

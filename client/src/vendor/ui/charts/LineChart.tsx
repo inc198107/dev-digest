@@ -34,6 +34,15 @@ function isSinglePoint(data: (number | null)[]): boolean {
 }
 
 /**
+ * @param v a y-axis tick value
+ * @returns one decimal when that is exact ("0.6", "1.0"), two otherwise ("0.75"), so quarter ticks
+ *   of a 0..1 axis are not rounded into wrong labels ("0.8", "0.3")
+ */
+export function formatYTick(v: number): string {
+  return v.toFixed(Number.isInteger(Math.round(v * 1000) / 100) ? 1 : 2);
+}
+
+/**
  * @param index marker data index
  * @param n number of points on the x axis
  * @returns horizontal position of the marker as a fraction of the plot width
@@ -80,7 +89,7 @@ export function LineChart({
           <YAxis
             domain={[yMin, yMax]}
             tick={{ fontSize: 12, fill: "var(--text-muted)" }}
-            tickFormatter={(v: number) => v.toFixed(1)}
+            tickFormatter={formatYTick}
             axisLine={false}
             tickLine={false}
             width={Y_AXIS_WIDTH}

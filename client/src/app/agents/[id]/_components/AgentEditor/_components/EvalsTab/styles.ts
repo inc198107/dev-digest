@@ -9,6 +9,8 @@ export const s = {
   subtitle: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
   link: { fontSize: 13, color: "var(--accent-text)", textDecoration: "underline" } satisfies CSSProperties,
   hint: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  /** Run-all button with its blocked reason underneath, so the hint never widens the header row. */
+  runAction: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 } satisfies CSSProperties,
   note: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
   notFound: {
     padding: "8px 12px",

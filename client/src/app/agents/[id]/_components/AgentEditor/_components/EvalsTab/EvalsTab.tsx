@@ -59,24 +59,26 @@ export function EvalsTab({ agent }: { agent: Agent }) {
         <Link href={`/eval/agents/${agent.id}`} style={s.link}>
           {t("evalsTab.viewDashboard")}
         </Link>
-        {runAllHint ? (
-          <span id={runAllHintId} style={s.hint}>
-            {runAllHint}
-          </span>
-        ) : null}
-        <Button
-          kind="primary"
-          icon="Play"
-          aria-disabled={runAllHint ? "true" : undefined}
-          aria-describedby={runAllHint ? runAllHintId : undefined}
-          title={runAllHint ?? undefined}
-          onClick={() => {
-            if (runAllHint) return;
-            setConfirmingRun(true);
-          }}
-        >
-          {t("evalsTab.runAll")}
-        </Button>
+        <div style={s.runAction}>
+          <Button
+            kind="primary"
+            icon="Play"
+            aria-disabled={runAllHint ? "true" : undefined}
+            aria-describedby={runAllHint ? runAllHintId : undefined}
+            title={runAllHint ?? undefined}
+            onClick={() => {
+              if (runAllHint) return;
+              setConfirmingRun(true);
+            }}
+          >
+            {t("evalsTab.runAll")}
+          </Button>
+          {runAllHint ? (
+            <span id={runAllHintId} style={s.hint}>
+              {runAllHint}
+            </span>
+          ) : null}
+        </div>
       </div>
 
       {runs.data ? <EvalKpiCards history={runs.data} /> : null}

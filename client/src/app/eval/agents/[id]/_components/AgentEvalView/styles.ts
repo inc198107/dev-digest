@@ -19,4 +19,6 @@ export const s = {
   skeletons: { display: "flex", flexDirection: "column", gap: 12 } satisfies CSSProperties,
   link: { color: "var(--accent-text)", textDecoration: "underline" } satisfies CSSProperties,
   hint: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  /** Run-eval button with its blocked reason underneath, so the hint never widens the header row. */
+  runAction: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 } satisfies CSSProperties,
 };

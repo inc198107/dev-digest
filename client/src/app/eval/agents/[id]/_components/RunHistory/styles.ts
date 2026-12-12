@@ -5,7 +5,17 @@ export const s = {
   root: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
   head: { display: "flex", alignItems: "center", gap: 12 } satisfies CSSProperties,
   title: { fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", flex: 1 } satisfies CSSProperties,
-  scroll: { overflowX: "auto", border: "1px solid var(--border)", borderRadius: 8, background: "var(--bg-surface)" } satisfies CSSProperties,
+  /**
+   * `position: relative` makes this the containing block of the sr-only header labels: without it
+   * they are positioned against an outer box, escape the horizontal scroll and widen the whole page.
+   */
+  scroll: {
+    position: "relative",
+    overflowX: "auto",
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    background: "var(--bg-surface)",
+  } satisfies CSSProperties,
   table: { width: "100%", borderCollapse: "collapse", fontSize: 13 } satisfies CSSProperties,
   th: {
     textAlign: "left",

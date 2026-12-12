@@ -4,6 +4,7 @@ import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { clearClients, compare, config, installFetch, json, renderWithProviders, stub } from "../test-helpers";
 import { CompareModal } from "./CompareModal";
+import { formatCostDelta } from "./helpers";
 
 const URL_KEY = "GET /eval-runs/compare?old=old1&new=new1";
 
@@ -164,5 +165,17 @@ describe("CompareModal", () => {
 
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("formatCostDelta", () => {
+  it("SPEC-05 AC-116 a cost delta under $0.0001 keeps its sign and digits instead of rounding to -$0.0000", () => {
+    /** Two runs of one cheap case differ by fractions of a cent; the delta must still be readable. */
+    expect(formatCostDelta(-0.000035)).toBe("-$0.000035");
+    /** Larger deltas keep the existing four- and two-decimal formats. */
+    expect(formatCostDelta(-0.01)).toBe("-$0.01");
+    expect(formatCostDelta(0.0012)).toBe("+$0.0012");
+    /** A zero delta is unsigned. */
+    expect(formatCostDelta(0)).toBe("$0.00");
   });
 });

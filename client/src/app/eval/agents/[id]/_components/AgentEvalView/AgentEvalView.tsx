@@ -104,24 +104,26 @@ export function AgentEvalView({ agentId }: { agentId: string }) {
               onChange={(id) => router.push(`${AGENT_EVAL_HREF}${id}`)}
             />
           </label>
-          {blockedHint ? (
-            <span id={blockedHintId} style={s.hint}>
-              {blockedHint}
-            </span>
-          ) : null}
-          <Button
-            kind="primary"
-            icon="Play"
-            aria-disabled={blockedHint ? "true" : undefined}
-            aria-describedby={blockedHint ? blockedHintId : undefined}
-            title={blockedHint}
-            onClick={() => {
-              if (blockedHint) return;
-              setConfirmOpen(true);
-            }}
-          >
-            {t("agentPage.runEval")}
-          </Button>
+          <div style={s.runAction}>
+            <Button
+              kind="primary"
+              icon="Play"
+              aria-disabled={blockedHint ? "true" : undefined}
+              aria-describedby={blockedHint ? blockedHintId : undefined}
+              title={blockedHint}
+              onClick={() => {
+                if (blockedHint) return;
+                setConfirmOpen(true);
+              }}
+            >
+              {t("agentPage.runEval")}
+            </Button>
+            {blockedHint ? (
+              <span id={blockedHintId} style={s.hint}>
+                {blockedHint}
+              </span>
+            ) : null}
+          </div>
         </div>
         {activeRun ? <EvalRunProgress run={activeRun} /> : null}
         {history.runs.length === 0 ? (

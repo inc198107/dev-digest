@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import { LineChart, formatYTick } from "./LineChart";
+import { LineChart, formatYTick, isolatedPoints } from "./LineChart";
 
 afterEach(cleanup);
 
@@ -45,5 +45,17 @@ describe("formatYTick", () => {
     expect([0, 0.25, 0.5, 0.75, 1].map(formatYTick)).toEqual(["0.0", "0.25", "0.5", "0.75", "1.0"]);
     /** Tenth ticks of the default 0.6..1 domain keep their one-decimal labels. */
     expect([0.6, 0.7, 0.8, 0.9].map(formatYTick)).toEqual(["0.6", "0.7", "0.8", "0.9"]);
+  });
+});
+
+describe("isolatedPoints", () => {
+  it("SPEC-05 AC-131 marks a point between null gaps so the trend still shows it as a dot", () => {
+    /** A metric that is null on the middle run (a single must-not-flag case) leaves both ends unconnected. */
+    expect([...isolatedPoints([1, null, 0.5])]).toEqual([0, 2]);
+    /** A lone point of a series is isolated too. */
+    expect([...isolatedPoints([null, 0.8, null])]).toEqual([1]);
+    /** Points joined by a segment need no dot. */
+    expect([...isolatedPoints([0.7, 0.8, null, 0.9])]).toEqual([3]);
+    expect(isolatedPoints([null, null]).size).toBe(0);
   });
 });

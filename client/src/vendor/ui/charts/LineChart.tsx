@@ -23,14 +23,42 @@ export interface ChartMarker {
 }
 
 const MARGIN = { top: 14, right: 14, bottom: 8, left: -10 };
-const Y_AXIS_WIDTH = 38;
+/** Wide enough for two-decimal tick labels ("0.75") after the negative left margin. */
+const Y_AXIS_WIDTH = 46;
 
 /**
  * @param data one series
- * @returns true when the series has at most one real point, so the line alone would draw nothing
+ * @returns the indexes of points with no real neighbour on either side: with `connectNulls={false}`
+ *   no line segment reaches them, so they are visible only as dots (a lone point, or one between gaps)
  */
-function isSinglePoint(data: (number | null)[]): boolean {
-  return data.filter((v) => v != null).length <= 1;
+export function isolatedPoints(data: (number | null)[]): Set<number> {
+  const out = new Set<number>();
+  data.forEach((v, i) => {
+    if (v == null) return;
+    const prev = i > 0 ? data[i - 1] : null;
+    const next = i < data.length - 1 ? data[i + 1] : null;
+    if (prev == null && next == null) out.add(i);
+  });
+  return out;
+}
+
+/** Props Recharts passes to a custom line dot. */
+interface DotProps {
+  cx?: number;
+  cy?: number;
+  index?: number;
+}
+
+/**
+ * @param color series colour
+ * @param isolated indexes from `isolatedPoints`
+ * @returns a dot renderer that draws only the isolated points of the series
+ */
+function isolatedDot(color: string, isolated: Set<number>) {
+  return function IsolatedDot({ cx, cy, index }: DotProps): React.ReactElement<SVGElement> {
+    if (index == null || cx == null || cy == null || !isolated.has(index)) return <g key={`dot-${index}`} />;
+    return <circle key={`dot-${index}`} cx={cx} cy={cy} r={3} fill={color} stroke={color} />;
+  };
 }
 
 /**
@@ -101,7 +129,7 @@ export function LineChart({
               dataKey={s.name}
               stroke={s.color}
               strokeWidth={2}
-              dot={isSinglePoint(s.data) ? { r: 3, fill: s.color, stroke: s.color } : false}
+              dot={isolatedDot(s.color, isolatedPoints(s.data))}
               connectNulls={false}
               isAnimationActive={false}
             />

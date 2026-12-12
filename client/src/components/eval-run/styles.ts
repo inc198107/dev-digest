@@ -4,8 +4,9 @@ import type { CSSProperties } from "react";
 export const s = {
   status: { whiteSpace: "nowrap" } satisfies CSSProperties,
   kpiRoot: { display: "flex", flexDirection: "column", gap: 12 } satisfies CSSProperties,
-  kpiRow: { display: "flex", gap: 12, flexWrap: "wrap" } satisfies CSSProperties,
-  kpiCell: { flex: "1 1 160px", minWidth: 160, display: "flex" } satisfies CSSProperties,
+  /** Three equal columns: six KPI cards make two full rows instead of five plus one stretched card. */
+  kpiRow: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12 } satisfies CSSProperties,
+  kpiCell: { display: "flex", minWidth: 0 } satisfies CSSProperties,
   kpiEmpty: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
   reviewedLabel: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   dialogBody: { padding: "16px 24px", display: "flex", flexDirection: "column", gap: 10, fontSize: 14 } satisfies CSSProperties,

@@ -50,7 +50,8 @@
 - 2026-12-05 · `@devdigest/ui` icons · There is no `ChevronUp`; rotate `ChevronDown` 180° for an open state (`components/brief/RiskAreas`).
 - 2026-12-12 · kit `Modal` in RTL · Query its close button with `getAllByRole("button", { name: "Close" }).at(-1)` — the header X and the footer button share the accessible name.
 - 2026-12-12 · `@devdigest/ui` `LineChart` markers (`eval/agents/[id]/_components/TrendChart/helpers.ts`) · Type them as `ComponentProps<typeof LineChart>["markers"]` — the barrel does not export the marker type.
-- 2026-12-13 · `@devdigest/ui` `LineChart` y-axis on a 0..1 domain (`TrendChart`) · Format ticks with `formatYTick`, not `toFixed(1)` — Recharts picks quarter ticks there, and one decimal labelled 0.75 and 0.25 as "0.8" and "0.3".
+- 2026-12-13 · `@devdigest/ui` `LineChart` y-axis on a 0..1 domain (`TrendChart`) · Format ticks with `formatYTick`, not `toFixed(1)`, and keep `Y_AXIS_WIDTH` ≥ 46 — Recharts picks quarter ticks there; one decimal labelled 0.75 and 0.25 as "0.8" and "0.3", and at width 38 (left margin −10) the two-decimal labels were clipped to ".75".
+- 2026-12-13 · `@devdigest/ui` `LineChart` with `connectNulls={false}` · Draw dots for `isolatedPoints(data)` — a point whose neighbours are both null gets no segment, so a metric that is null on every other run (single-case runs) was invisible on the trend; the old rule dotted only series with ≤ 1 real point.
 
 ## Recurring Errors & Fixes
 <!-- Error message → cause → fix. -->

@@ -102,6 +102,8 @@ function agent(patch: Partial<EvalDashboardAgent>): EvalDashboardAgent {
     provider: "openrouter",
     model: "gpt-x",
     headline: metrics(),
+    headline_version: 3,
+    headline_ran_at: "2026-12-05T12:00:00Z",
     recall_trend: [0.5, null, 0.8],
     ...patch,
   };
@@ -148,7 +150,7 @@ describe("EvalOverview", () => {
         dashboard({
           agents: [
             agent({ headline: metrics({ cases_error: 2 }) }),
-            agent({ agent_id: "a2", agent_name: "Style", model: "gpt-y", headline: null, recall_trend: [] }),
+            agent({ agent_id: "a2", agent_name: "Style", model: "gpt-y", headline: null, headline_version: null, headline_ran_at: null, recall_trend: [] }),
           ],
           recent_runs: [run({ metrics: metrics({ cases_error: 2 }) })],
         }),
@@ -171,6 +173,22 @@ describe("EvalOverview", () => {
 
     await user.tab();
     expect(link).toHaveFocus();
+  });
+
+  it("SPEC-05 AC-125 the headline version and date come from the agent even when the headline run is not among the recent runs", async () => {
+    handlers[DASHBOARD_URL] = () =>
+      json(
+        200,
+        dashboard({
+          agents: [agent({ headline_version: 7, headline_ran_at: "2026-11-20T12:00:00Z" })],
+          recent_runs: [],
+        }),
+      );
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Open eval dashboard of Security" });
+    /** The row reads the version and date from `headline_version` / `headline_ran_at`, not from `recent_runs`. */
+    expect(within(link).getByText(/v7 · Nov 20 · 7\/9 pass/)).toBeInTheDocument();
   });
 
   it("SPEC-05 AC-128 AC-145 recent runs are limited to 6, newest first, with an icon-and-text status", async () => {

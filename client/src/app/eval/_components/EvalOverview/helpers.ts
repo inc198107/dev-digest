@@ -1,4 +1,4 @@
-import type { EvalDashboardAgent, EvalRunRecord } from "@devdigest/shared";
+import type { EvalRunRecord } from "@devdigest/shared";
 import { RECENT_RUNS_LIMIT } from "./constants";
 
 /** Cases of a run that got a scored result, and how many of them passed (SPEC-05 AC-33). */
@@ -24,18 +24,6 @@ export function passCounts(metrics: { cases_passed: number; cases_failed: number
  */
 export function recentRuns(runs: EvalRunRecord[], limit: number = RECENT_RUNS_LIMIT): EvalRunRecord[] {
   return [...runs].sort((a, b) => b.ran_at.localeCompare(a.ran_at)).slice(0, limit);
-}
-
-/**
- * The dashboard agent carries only the metrics of its headline run, so the version and date
- * come from the agent's latest `done` run among the recent runs, when it is there.
- * @param agent The dashboard agent.
- * @param runs The recent runs.
- * @returns The agent's latest `done` run, or null.
- */
-export function headlineRun(agent: EvalDashboardAgent, runs: EvalRunRecord[]): EvalRunRecord | null {
-  const done = runs.filter((r) => r.agent_id === agent.agent_id && r.status === "done");
-  return recentRuns(done, 1)[0] ?? null;
 }
 
 /**

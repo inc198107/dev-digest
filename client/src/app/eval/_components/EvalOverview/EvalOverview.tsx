@@ -50,7 +50,7 @@ export function EvalOverview() {
         <h2 style={s.h2}>{t("dashboard.agentsHeading")}</h2>
         <ul style={s.list}>
           {data.agents.map((a) => (
-            <AgentRow key={a.agent_id} agent={a} runs={data.recent_runs} />
+            <AgentRow key={a.agent_id} agent={a} />
           ))}
         </ul>
         <h2 style={s.h2}>{t("dashboard.recentRuns")}</h2>

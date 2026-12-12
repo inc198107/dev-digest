@@ -328,7 +328,7 @@ Pass 1 вернул NEEDS-SPEC-REVISION (S1–S7). Спека исправлен
   - `EvalDeltas`: `{ recall, precision, citation_accuracy, pass_rate }`, все в pp, nullable;
   - `EvalTrendPoint` пересобран: `{ run_id, ran_at, agent_version, recall, precision, citation_accuracy, pass_rate, cost_usd, dataset_fingerprint, dataset_changed }`, метрики nullable;
   - `EvalRunHistory`: `{ runs, headline | null, previous | null, deltas | null, trend, last_known_cost_usd | null }`;
-  - `EvalDashboardAgent`: `{ agent_id, agent_name, provider, model, headline | null, recall_trend: (number | null)[] }`;
+  - `EvalDashboardAgent`: `{ agent_id, agent_name, provider, model, headline | null, headline_version | null, headline_ran_at | null, recall_trend: (number | null)[] }` (`headline_version` и `headline_ran_at` добавлены после W4: строке агента на `/eval` нужны «vN · дата» headline-прогона, даже если его нет среди 6 последних, AC-125);
   - `EvalDashboard` пересобран: `{ agents, recent_runs, alert: string | null }`, `alert` всегда `null`;
   - `EvalCaseOutcome`: `passed` | `failed` | `error` | `not_executed`;
   - `EvalCompareSide`, `EvalCompareMetrics` (`old`, `new`, `delta` в pp и USD);
@@ -1197,7 +1197,7 @@ Pass 1 вернул NEEDS-SPEC-REVISION (S1–S7). Спека исправлен
      - `history(ws, agentId)`: агент → 404; `runs`, `pickHeadline`, `previousHeadline`, `deltasPp`, `trendPoints`, `lastKnownCost` (AC-33, AC-53, AC-109, AC-110, AC-130…AC-132).
      - `detail(ws, runId)`: запись, снимок, результаты и `case_changed` через `liveExpectations` + `caseChanged` (AC-80, AC-96, AC-108).
      - `setVerdict(ws, runId, body)`: в UoW `lockRun` → `applyVerdict` (ошибка → 422) → `setPairs` → пересчёт `aggregateRun`. Механические поля не меняются (AC-99…AC-101).
-     - `dashboard(ws)`: `agents.list(ws)` в порядке списка Agents. Для каждого агента headline и `recall_trend` по `done`-прогонам; `recent_runs = listRecent(ws, 6)`; `alert: null` (AC-125, AC-126, AC-128).
+     - `dashboard(ws)`: `agents.list(ws)` в порядке списка Agents. Для каждого агента headline (с `headline_version` = `agent_version` и `headline_ran_at` = `ran_at` headline-прогона, оба `null` без headline) и `recall_trend` по `done`-прогонам; `recent_runs = listRecent(ws, 6)`; `alert: null` (AC-125, AC-126, AC-128).
      - `compare(ws, oldId, newId)`: оба в workspace, иначе 404; `compareRuns` (AC-116…AC-122, AC-151).
      - `reapInterrupted()` → `markRunningInterrupted(now())` (AC-79).
   2. `server/src/modules/eval/application/run-executor.ts`, `EvalRunExecutor.execute(runId)`:

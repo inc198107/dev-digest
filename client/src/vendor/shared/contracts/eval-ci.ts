@@ -172,13 +172,19 @@ export const EvalRunHistory = z.object({
 });
 export type EvalRunHistory = z.infer<typeof EvalRunHistory>;
 
-/** One agent row on the eval dashboard. */
+/**
+ * One agent row on the eval dashboard. `headline_version` and `headline_ran_at` describe the
+ * headline run, so the row can show "vN · date" without it being among the recent runs
+ * (SPEC-05 AC-125); both are null exactly when `headline` is null.
+ */
 export const EvalDashboardAgent = z.object({
   agent_id: z.string(),
   agent_name: z.string(),
   provider: z.string(),
   model: z.string(),
   headline: EvalRun.nullable(),
+  headline_version: z.number().int().nullable(),
+  headline_ran_at: z.string().nullable(),
   recall_trend: z.array(z.number().nullable()),
 });
 export type EvalDashboardAgent = z.infer<typeof EvalDashboardAgent>;

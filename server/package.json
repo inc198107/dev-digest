@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "verify:l06": "node -e \"require('node:fs').accessSync('../specs/eval-pipeline.md')\" && vitest run test/eval-domain-scoring.test.ts test/eval-domain-metrics.test.ts test/eval-runs-service.test.ts test/eval-run-executor.test.ts test/eval-shared-parity.test.ts test/eval-migration.it.test.ts test/eval-cases.it.test.ts test/eval-runs.it.test.ts && tsc --noEmit -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts"

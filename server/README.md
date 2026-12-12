@@ -281,6 +281,10 @@ hermetic:
   the app, migrates + seeds, and exercises routes end-to-end. They self-skip when
   Docker is absent.
 - `pnpm test` runs both.
+- `pnpm verify:l06` is the model-free gate of the Eval Pipeline (SPEC-05). It checks that the
+  spec exists, runs the scoring, metrics, frozen-snapshot and shared-contract parity tests and the
+  eval `*.it.test.ts` files (they skip without Docker), then typechecks. Details:
+  [`../TESTING.md`](../TESTING.md#running-locally).
 
 A DB-backed test (one that imports `test/helpers/pg.ts`) **must** use the
 `*.it.test.ts` suffix so the split stays correct. See [`../TESTING.md`](../TESTING.md).

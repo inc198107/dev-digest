@@ -87,6 +87,7 @@ cd mcp          && npm ci && npm test && npm run typecheck
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd server && pnpm test                                          # both
+cd server && pnpm verify:l06                                    # Eval Pipeline gate (SPEC-05), no model calls
 
 # harness evals (Claude Code subscription; costs model time, not part of the test lanes)
 cd evals && pnpm install && pnpm eval:quality      # static checks, no model calls
@@ -97,6 +98,14 @@ cd evals && pnpm exec vitest run skills/<name>/    # or agents/<name>/, workflow
 npm i -g agent-browser && agent-browser install
 cd e2e && npm install && npm test
 ```
+
+`pnpm verify:l06` runs these checks, and none of them calls a model:
+- `specs/eval-pipeline.md` exists.
+- Tests for scoring: same file plus overlapping lines matches, `must_not_flag` lowers precision, and the scorer makes no network call.
+- A run reviews its frozen case snapshot: editing a case after the start changes nothing.
+- The server and client copies of the eval Zod contracts are structurally identical (`test/eval-shared-parity.test.ts`).
+- The eval migrations and routes, through the `*.it.test.ts` files. These skip themselves without Docker.
+- `tsc --noEmit` on the server.
 
 ## Conventions
 

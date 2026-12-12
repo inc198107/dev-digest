@@ -65,19 +65,26 @@ describe("EvalRunConfirmDialog", () => {
     handlers["POST /agents/a1/eval-runs"] = () => json(202, { id: "r1", agent_id: "a1" });
     const onClose = renderDialog();
 
+    /** the dialog states how many active cases will run and the minimum LLM calls (AC-53) */
     expect(screen.getByRole("dialog", { name: "Run eval" })).toHaveTextContent("Run 3 active cases · at least 3 LLM calls");
+    /** the last known run cost is shown as a hint (AC-53) */
     expect(screen.getByText("Last eval run cost: $0.12")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Run" }));
 
+    /** a successful start closes the dialog (AC-53) */
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const start = calls.find((c) => c.key === "POST /agents/a1/eval-runs");
+    /** the dialog closed after a start request was actually sent */
+    expect(start).toBeDefined();
+    /** the start carries no case ids, so every active case runs (AC-54) */
     expect(start?.body).toBeUndefined();
   });
 
   it("SPEC-05 AC-53 hides the cost hint when no cost is known", () => {
     renderDialog(null);
 
+    /** no cost hint is shown when no cost is known (AC-53) */
     expect(screen.queryByText(/Last eval run cost/)).not.toBeInTheDocument();
   });
 
@@ -90,8 +97,11 @@ describe("EvalRunConfirmDialog", () => {
     await user.click(screen.getByRole("button", { name: "Run" }));
 
     const alert = await screen.findByRole("alert");
+    /** the server's config_error message is shown to the user (AC-66) */
     expect(alert).toHaveTextContent("No OpenRouter key configured");
+    /** the user gets a link to the API key settings to fix the missing key (AC-66) */
     expect(screen.getByRole("link", { name: "Settings → API Keys" })).toHaveAttribute("href", "/settings/api-keys");
+    /** the dialog stays open so the error can be read (AC-66) */
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -102,10 +112,13 @@ describe("EvalRunConfirmDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Run" }));
 
+    /** a non-config 4xx message is shown inline instead of a toast (AC-141) */
     expect(await screen.findByRole("alert")).toHaveTextContent("A run is already in progress");
+    /** only config_error offers the settings link (AC-141) */
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
 
     await user.keyboard("{Escape}");
+    /** Escape closes the dialog (AC-146) */
     expect(onClose).toHaveBeenCalled();
   });
 });

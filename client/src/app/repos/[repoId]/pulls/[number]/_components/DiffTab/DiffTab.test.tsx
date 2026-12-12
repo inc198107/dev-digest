@@ -216,6 +216,7 @@ describe("DiffTab", () => {
       ]),
     ];
     mount();
+    /** an undecided finding in the diff cannot be turned into an eval case yet (AC-3) */
     expect(screen.getByRole("button", { name: "Turn into eval case" })).toHaveAttribute("aria-disabled", "true");
     await user.click(screen.getByRole("button", { name: /Accept/ }));
     expect(mutate).toHaveBeenCalledWith({ findingId: "f1", action: "accept", prId: "pr1" });

@@ -73,10 +73,12 @@ describe("EvalRunProgress", () => {
       </QueryClientProvider>,
     );
 
+    /** The running status shows done and total cases to the user (AC-73). */
     expect(screen.getByRole("status")).toHaveTextContent("4 / 10 cases");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
+    /** Clicking Cancel posts to the cancel route of this run (AC-75). */
     await waitFor(() => expect(keys).toContain("POST /eval-runs/r1/cancel"));
   });
 });

@@ -121,9 +121,13 @@ describe("A2 Agent Editor (smoke)", () => {
       .getAllByRole("button")
       .map((el) => el.textContent?.trim() ?? "")
       .filter((l) => known.includes(l));
+    /** the Evals tab sits directly after Context in the tab bar */
     expect(labels.indexOf("Evals")).toBe(labels.indexOf("Context") + 1);
+    /** the Evals tab replaces the Config content, which is hidden */
     expect(screen.getByText("Configuration")).not.toBeVisible();
+    /** the Evals tab shows its content, including the Run all evals action */
     expect(await screen.findByRole("button", { name: "Run all evals" })).toBeInTheDocument();
+    /** opening the Evals tab loads the eval cases of this agent */
     expect(fetchMock.mock.calls.some((c: unknown[]) => String(c[0]).includes("/agents/ag1/eval-cases"))).toBe(true);
   });
 });

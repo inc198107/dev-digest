@@ -131,10 +131,12 @@ describe("EvalCaseAction", () => {
   /** SPEC-05 AC-1 and AC-2: shown only when the review has an agent. */
   it("SPEC-05 AC-1, AC-2: shows the action with an agent and hides it without one", async () => {
     mount("a1");
+    /** with an agent the finding offers a Turn into eval case action (AC-1) */
     expect(await screen.findByRole("button", { name: "Turn into eval case" })).toBeInTheDocument();
     cleanup();
     mount(null);
     await screen.findByText("Hardcoded Stripe secret key");
+    /** without an agent the action is not offered (AC-2) */
     expect(screen.queryByRole("button", { name: "Turn into eval case" })).not.toBeInTheDocument();
   });
 
@@ -143,10 +145,14 @@ describe("EvalCaseAction", () => {
     stored = { ...FINDING, accepted_at: null };
     const user = mount();
     const btn = await screen.findByRole("button", { name: "Turn into eval case" });
+    /** an undecided finding cannot be turned into a case, so the button is aria-disabled (AC-3) */
     expect(btn).toHaveAttribute("aria-disabled", "true");
+    /** assistive technology is told to accept or dismiss the finding first (AC-3) */
     expect(btn).toHaveAccessibleDescription("Accept or dismiss this finding first");
+    /** the same reason is available as a tooltip (AC-3) */
     expect(btn).toHaveAttribute("title", "Accept or dismiss this finding first");
     await user.click(btn);
+    /** clicking the blocked button creates no eval case (AC-3) */
     expect(calls).not.toContain("POST /findings/f1/eval-case");
   });
 
@@ -155,9 +161,12 @@ describe("EvalCaseAction", () => {
     handlers["POST /findings/f1/eval-case"] = () => json(201, CASE);
     const user = mount();
     await user.click(await screen.findByRole("button", { name: "Turn into eval case" }));
+    /** a successful creation is confirmed with a toast (AC-5) */
     expect(await screen.findByText("Eval case created")).toBeInTheDocument();
+    /** the toast offers Undo (AC-5) */
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open" }));
+    /** Open takes the user to the new case in the agent Evals tab (AC-17) */
     expect(push).toHaveBeenCalledWith("/agents/a1?tab=evals&case=c1");
   });
 
@@ -173,11 +182,15 @@ describe("EvalCaseAction", () => {
     };
     const user = mount();
     await user.click(await screen.findByRole("button", { name: "Turn into eval case" }));
+    /** a successful creation is confirmed with a toast (AC-18) */
     expect(await screen.findByText("Eval case created")).toBeInTheDocument();
+    /** once created, the finding shows an In eval set link instead of the action (AC-18) */
     expect(await screen.findByRole("link", { name: "In eval set" })).toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Undo" }));
+    /** Undo deletes the created case (AC-18) */
     await waitFor(() => expect(calls).toContain("DELETE /eval-cases/c1"));
+    /** after Undo the Turn into eval case action is available again (AC-19) */
     expect(await screen.findByRole("button", { name: "Turn into eval case" })).toBeInTheDocument();
   });
 
@@ -190,6 +203,7 @@ describe("EvalCaseAction", () => {
     const user = mount();
     await user.click(await screen.findByRole("button", { name: "Turn into eval case" }));
     const dialog = await screen.findByRole("dialog");
+    /** a draft case opens the case editor, where it can be confirmed (AC-7) */
     expect(await within(dialog).findByRole("button", { name: "Confirm" })).toBeInTheDocument();
   });
 
@@ -200,8 +214,10 @@ describe("EvalCaseAction", () => {
     const user = mount();
     await user.click(await screen.findByRole("button", { name: "Turn into eval case" }));
     const busy = await screen.findByRole("button", { name: "Creating…" });
+    /** while the request is in flight the button is disabled (AC-15) */
     expect(busy).toBeDisabled();
     await user.click(busy);
+    /** a second click while in flight sends no duplicate request (AC-15) */
     expect(calls.filter((c) => c === "POST /findings/f1/eval-case")).toHaveLength(1);
     release(json(201, CASE));
   });
@@ -211,7 +227,9 @@ describe("EvalCaseAction", () => {
     stored = { ...FINDING, eval_case_id: "c9" };
     mount();
     const link = await screen.findByRole("link", { name: "In eval set" });
+    /** an existing case is shown as a link to it in the Evals tab (AC-16) */
     expect(link).toHaveAttribute("href", "/agents/a1?tab=evals&case=c9");
+    /** an existing case replaces the create button, so no duplicate can be made (AC-17) */
     expect(screen.queryByRole("button", { name: "Turn into eval case" })).not.toBeInTheDocument();
   });
 
@@ -221,6 +239,7 @@ describe("EvalCaseAction", () => {
       json(422, { error: { code: "validation_error", message: "The stored diff is empty" } });
     const user = mount();
     await user.click(await screen.findByRole("button", { name: "Turn into eval case" }));
+    /** a 422 is shown inline under the button with the server message (AC-141) */
     expect(await screen.findByRole("alert")).toHaveTextContent("The stored diff is empty");
   });
 
@@ -230,7 +249,9 @@ describe("EvalCaseAction", () => {
       json(404, { error: { code: "not_found", message: "Agent not found" } });
     const user = mount();
     await user.click(await screen.findByRole("button", { name: "Turn into eval case" }));
+    /** a 404 shows the server message in an error toast (AC-150) */
     expect(await screen.findByText("Agent not found")).toBeInTheDocument();
+    /** a 404 is not repeated as an inline message (AC-150) */
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

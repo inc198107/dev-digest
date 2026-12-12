@@ -29,13 +29,17 @@ describe("ConfirmDialog", () => {
     );
 
     const dialog = screen.getByRole("dialog", { name: "Delete eval case" });
+    /** the dialog shows the question the user is asked to confirm (AC-29) */
     expect(dialog).toHaveTextContent("Delete this case?");
+    /** an action error is shown inline in an alert inside the dialog */
     expect(screen.getByRole("alert")).toHaveTextContent("Case not found");
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
+    /** clicking the confirm button reports the confirmation exactly once (AC-29) */
     expect(onConfirm).toHaveBeenCalledTimes(1);
 
     await user.keyboard("{Escape}");
+    /** Escape closes the dialog by reporting a cancel (AC-146) */
     expect(onCancel).toHaveBeenCalledTimes(1);
 
     rerender(
@@ -49,9 +53,12 @@ describe("ConfirmDialog", () => {
         pending
       />,
     );
+    /** while the action is pending the confirm button is disabled so it cannot fire twice */
     expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    /** without an error the alert is not shown */
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep" }));
+    /** the cancel button still works while the action is pending */
     expect(onCancel).toHaveBeenCalledTimes(2);
 
   });
@@ -85,6 +92,7 @@ describe("ConfirmDialog", () => {
 
     /** the dialog is gone and the opener has focus again */
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    /** after the dialog closes, focus returns to the button that opened it (AC-146) */
     expect(opener).toHaveFocus();
   });
 });

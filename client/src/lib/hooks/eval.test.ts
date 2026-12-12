@@ -116,9 +116,13 @@ describe("eval hooks", () => {
       await result.current.mutateAsync({});
     });
 
+    /** Run all targets the agent's eval-runs endpoint (AC-54) */
     expect(calls[0]?.url).toContain(`/agents/${AGENT}/eval-runs`);
+    /** starting a run is a POST (AC-54) */
     expect(calls[0]?.method).toBe("POST");
+    /** Run all sends no body so every active case runs (AC-54) */
     expect(calls[0]?.body).toBeUndefined();
+    /** with no body no content-type is sent, so the API does not reject an empty JSON body (AC-54) */
     expect(calls[0]?.headers["content-type"]).toBeUndefined();
   });
 
@@ -130,6 +134,7 @@ describe("eval hooks", () => {
       await result.current.mutateAsync({ caseIds: [CASE_ID] });
     });
 
+    /** a single-case run sends only that case id (AC-55) */
     expect(JSON.parse(calls[0]?.body ?? "null")).toEqual({ case_ids: [CASE_ID] });
   });
 
@@ -138,15 +143,18 @@ describe("eval hooks", () => {
     const calls = stubFetch((_c, i) => [200, history(i === 0 ? "running" : "done")]);
     renderHook(() => useEvalRuns(AGENT), { wrapper });
 
+    /** the first history fetch happens on mount (AC-73) */
     await waitFor(() => expect(calls).toHaveLength(1));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3100);
     });
+    /** a running run is polled again after about 3 s (AC-73) */
     await waitFor(() => expect(calls).toHaveLength(2));
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(9000);
     });
+    /** once the run is done polling stops and no further requests are made (AC-73) */
     expect(calls).toHaveLength(2);
   });
 
@@ -156,6 +164,7 @@ describe("eval hooks", () => {
     seed(evalKeys.cases(AGENT), evalKeys.case("case-1"), evalKeys.dashboard());
     renderHook(() => useEvalRuns(AGENT), { wrapper });
 
+    /** the initial fetch reports the run as running (AC-26) */
     await waitFor(() => expect(calls).toHaveLength(1));
     /** While the run is still running, the last results are not refetched yet. */
     expect(isInvalidated(evalKeys.cases(AGENT))).toBe(false);
@@ -163,10 +172,13 @@ describe("eval hooks", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3100);
     });
+    /** the second poll fires after the run was running (AC-52) */
     await waitFor(() => expect(calls).toHaveLength(2));
     /** The run reached `done`: every query that shows a case's last result is stale now. */
     await waitFor(() => expect(isInvalidated(evalKeys.cases(AGENT))).toBe(true));
+    /** the open case is refetched so its last result is fresh (AC-26) */
     expect(isInvalidated(evalKeys.case("case-1"))).toBe(true);
+    /** the dashboard is refetched so its aggregates are fresh (AC-52) */
     expect(isInvalidated(evalKeys.dashboard())).toBe(true);
   });
 
@@ -178,16 +190,21 @@ describe("eval hooks", () => {
     await act(async () => {
       await create.result.current.mutateAsync("finding-1");
     });
+    /** creating a case marks the PR reviews stale so the finding shows its case (AC-19) */
     expect(isInvalidated(["reviews", PR])).toBe(true);
+    /** creating a case marks the agent's case list stale (AC-19) */
     expect(isInvalidated(evalKeys.cases(AGENT))).toBe(true);
 
     seed(["reviews", PR], evalKeys.cases(AGENT));
+    /** the reseeded queries start fresh before the delete (AC-19) */
     expect(isInvalidated(["reviews", PR])).toBe(false);
     const del = renderHook(() => useDeleteEvalCase(), { wrapper });
     await act(async () => {
       await del.result.current.mutateAsync({ id: CASE_ID, agentId: AGENT });
     });
+    /** deleting a case marks the PR reviews stale again (AC-19) */
     expect(isInvalidated(["reviews", PR])).toBe(true);
+    /** deleting a case marks the agent's case list stale (AC-19) */
     expect(isInvalidated(evalKeys.cases(AGENT))).toBe(true);
   });
 
@@ -203,7 +220,9 @@ describe("eval hooks", () => {
       });
     });
 
+    /** a save marks the agent's case list stale so the list shows the edit (AC-47) */
     expect(isInvalidated(evalKeys.cases(AGENT))).toBe(true);
+    /** the saved case is cached so the editor shows it without a refetch (AC-47) */
     expect(qc.getQueryData(evalKeys.case(CASE_ID))).toEqual(evalCase());
   });
 
@@ -222,10 +241,15 @@ describe("eval hooks", () => {
       .map((m) => m.meta?.skipToast);
     const [startSkipFn, createSkipFn] = metas;
 
+    /** a 422 on starting a run stays inline with no toast (AC-141) */
     expect(startSkipFn?.(new ApiError("x", 422))).toBe(true);
+    /** a config_error on starting a run stays inline with no toast (AC-141) */
     expect(startSkipFn?.(new ApiError("x", 400, "config_error"))).toBe(true);
+    /** a 5xx on starting a run still toasts (AC-141) */
     expect(startSkipFn?.(new ApiError("x", 500))).toBe(false);
+    /** a 422 on creating a case stays inline with no toast (AC-141) */
     expect(createSkipFn?.(new ApiError("x", 422))).toBe(true);
+    /** a 404 on creating a case still toasts (AC-141) */
     expect(createSkipFn?.(new ApiError("x", 404, "not_found"))).toBe(false);
   });
 });

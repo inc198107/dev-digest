@@ -38,6 +38,7 @@ describe("EvalStatusLabel", () => {
     }
     /** "failed" appears twice: the case label and the run label. */
     const failed = screen.getAllByText("failed");
+    /** Both the case label and the run label render for the same failed status. */
     expect(failed).toHaveLength(2);
     failed.forEach((el) => expect(el.querySelector("svg")).not.toBeNull());
   });

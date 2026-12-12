@@ -116,28 +116,44 @@ describe("EvalCaseEditorModal", () => {
     serveCase();
     const { onClose, user } = await renderEditor();
 
+    /** the editor shows the case name as an editable field (AC-39) */
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("stripe-key-leak");
+    /** the editor shows the case notes as an editable field (AC-39) */
     expect(screen.getByRole("textbox", { name: "Notes" })).toHaveValue("a note");
+    /** expected output is shown as pretty-printed JSON the user can edit (AC-39) */
     expect(expectedBox()).toHaveValue(JSON.stringify(CASE.expected_output, null, 2));
+    /** the case type is labelled so the user knows what the case asserts (AC-40) */
     expect(screen.getByText("must find")).toBeInTheDocument();
 
     /** HTML-like diff text is text, not markup. */
     expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeInTheDocument();
+    /** the injected markup is never rendered as an element, so the diff cannot run HTML (AC-147) */
     expect(document.querySelector("img[src='x']")).toBeNull();
     await user.click(screen.getByRole("button", { name: "PR meta" }));
+    /** the PR body is shown as plain text, not markup (AC-147) */
     expect(screen.getByText("Body with <b>markup</b>")).toBeInTheDocument();
+    /** the PR title is shown as plain text, not markup (AC-147) */
     expect(screen.getByText("Add <i>Stripe</i>")).toBeInTheDocument();
+    /** the PR number is shown in the frozen input meta (AC-40) */
     expect(screen.getByText("482")).toBeInTheDocument();
+    /** the repository full name is shown in the frozen input meta (AC-40) */
     expect(screen.getByText("acme/payments-api")).toBeInTheDocument();
+    /** the head sha is shown in the frozen input meta (AC-40) */
     expect(screen.getByText("abc1234")).toBeInTheDocument();
 
+    /** the last result status is shown (AC-52) */
     expect(screen.getByText("passed")).toBeInTheDocument();
+    /** the last result shows expected versus matched counts (AC-52) */
     expect(screen.getByText("expected 1 · matched 1")).toBeInTheDocument();
+    /** the last result shows the near-miss count (AC-52) */
     expect(screen.getByText("2 near-misses")).toBeInTheDocument();
+    /** the last result shows the run duration (AC-52) */
     expect(screen.getByText("1.8 s")).toBeInTheDocument();
+    /** the last result shows the run cost (AC-52) */
     expect(screen.getByText("$0.02")).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
+    /** Escape closes the editor (AC-146) */
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -151,29 +167,41 @@ describe("EvalCaseEditorModal", () => {
 
     /** Unchanged and valid: nothing to save, the skeleton is available. */
     expect(screen.getByText("valid JSON")).toBeInTheDocument();
+    /** an unchanged case leaves Save disabled (AC-43) */
     expect(save).toBeDisabled();
+    /** the skeleton button is available while the JSON is valid (AC-42) */
     expect(skeleton).toBeEnabled();
 
     fireEvent.change(expectedBox(), { target: { value: "[{" } });
+    /** broken JSON is flagged to the user (AC-41) */
     expect(screen.getByText("invalid JSON")).toBeInTheDocument();
+    /** invalid JSON keeps Save disabled so a broken expectation is never stored (AC-41) */
     expect(save).toBeDisabled();
+    /** invalid JSON disables the skeleton button because nothing can be appended (AC-42) */
     expect(skeleton).toBeDisabled();
 
     fireEvent.change(expectedBox(), { target: { value: "{}" } });
+    /** valid JSON that is not an array also disables the skeleton button (AC-42) */
     expect(skeleton).toBeDisabled();
 
     fireEvent.change(expectedBox(), { target: { value: JSON.stringify(CASE.expected_output) } });
+    /** restoring the original value leaves nothing to save (AC-43) */
     expect(save).toBeDisabled();
 
     await user.click(skeleton);
     const next = JSON.parse((expectedBox() as HTMLTextAreaElement).value) as unknown[];
+    /** the skeleton appends exactly one expectation (AC-42) */
     expect(next).toHaveLength(2);
+    /** the appended expectation is a blank finding the user can fill in (AC-42) */
     expect(next[1]).toEqual({ file: "", start_line: 1, end_line: 1, category: "bug", must_mention: [] });
+    /** the edit makes the case dirty so Save is enabled (AC-43) */
     expect(save).toBeEnabled();
 
     await user.click(save);
+    /** a 422 from the API is shown inline in the editor (AC-141) */
     expect(await screen.findByRole("alert")).toHaveTextContent("Expectation 2: end_line must be ≥ start_line");
     const put = calls.find((c) => c.key === "PUT /eval-cases/c1");
+    /** the save sent the case's current name and notes (AC-44) */
     expect(put?.body).toMatchObject({ name: "stripe-key-leak", notes: "a note" });
   });
 
@@ -188,12 +216,15 @@ describe("EvalCaseEditorModal", () => {
     await user.type(name, "renamed");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
+    /** saving sends a PUT for the case (AC-47) */
     await waitFor(() => expect(calls.some((c) => c.key === "PUT /eval-cases/c1")).toBe(true));
+    /** the PUT carries the edited name and the parsed expected JSON (AC-47) */
     expect(calls.find((c) => c.key === "PUT /eval-cases/c1")?.body).toEqual({
       name: "renamed",
       notes: "a note",
       expected_output: CASE.expected_output,
     });
+    /** the editor re-renders with the saved name (AC-47) */
     expect(await screen.findByRole("dialog", { name: "Eval case · renamed" })).toBeInTheDocument();
   });
 
@@ -201,19 +232,26 @@ describe("EvalCaseEditorModal", () => {
     serveCase({ status: "draft", type: "must_not_flag", expected_output: [] });
     const { user } = await renderEditor();
 
+    /** a draft negative case shows its seeded-from-dismissed-finding banner (AC-48) */
     expect(screen.getByText("Negative case · seeded from a dismissed finding")).toBeInTheDocument();
     const run = screen.getByRole("button", { name: "Run case" });
+    /** a draft blocks Run case without hiding the button (AC-49) */
     expect(run).toHaveAttribute("aria-disabled", "true");
+    /** the hint tells the user to confirm the draft first (AC-49) */
     expect(run).toHaveAttribute("title", "Confirm the draft first");
+    /** the same hint is exposed to assistive tech (AC-49) */
     expect(run).toHaveAccessibleDescription("Confirm the draft first");
     await user.click(run);
+    /** clicking the blocked Run case starts no run (AC-49) */
     expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(false);
 
     handlers["POST /eval-cases/c1/confirm"] = () => json(200, { ...CASE, status: "active", expected_output: [] });
     handlers["GET /agents/a1/eval-cases"] = () => json(200, []);
     await user.click(screen.getByRole("button", { name: "Confirm" }));
 
+    /** confirming activates the draft so the banner disappears (AC-50) */
     await waitFor(() => expect(screen.queryByText(/seeded from a dismissed finding/)).not.toBeInTheDocument());
+    /** an active case no longer offers Confirm (AC-50) */
     expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
   });
 
@@ -222,20 +260,27 @@ describe("EvalCaseEditorModal", () => {
     handlers["POST /agents/a1/eval-runs"] = () => json(202, { id: "r1", agent_id: "a1" });
     const { user } = await renderEditor();
     const run = screen.getByRole("button", { name: "Run case" });
+    /** a clean case can run (AC-55) */
     expect(run).not.toHaveAttribute("aria-disabled");
 
     const name = screen.getByRole("textbox", { name: "Name" });
     await user.type(name, "x");
+    /** unsaved edits block Run case (AC-51) */
     expect(run).toHaveAttribute("aria-disabled", "true");
+    /** the blocked button tells the user to save first (AC-51) */
     expect(run).toHaveAccessibleDescription("Save first");
     await user.click(run);
+    /** the blocked Run case starts no run (AC-51) */
     expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(false);
 
     await user.type(name, "{Backspace}");
+    /** undoing the edit makes the case clean and runnable again (AC-51) */
     expect(run).not.toHaveAttribute("aria-disabled");
     await user.click(run);
 
+    /** running a clean case posts an eval run (AC-55) */
     await waitFor(() => expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(true));
+    /** the run is limited to this one case (AC-55) */
     expect(calls.find((c) => c.key === "POST /agents/a1/eval-runs")?.body).toEqual({ case_ids: ["c1"] });
   });
 
@@ -253,9 +298,12 @@ describe("EvalCaseEditorModal", () => {
     const { user } = await renderEditor();
     const run = screen.getByRole("button", { name: "Run case" });
 
+    /** a running run of the agent tells the user a run is in progress (AC-74) */
     await waitFor(() => expect(run).toHaveAccessibleDescription("A run is in progress"));
+    /** the running run blocks Run case (AC-74) */
     expect(run).toHaveAttribute("aria-disabled", "true");
     await user.click(run);
+    /** the blocked Run case starts no second run (AC-74) */
     expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(false);
   });
 
@@ -278,7 +326,9 @@ describe("EvalCaseEditorModal", () => {
 
     /** the message is shown once, inside the editor's alert */
     const alert = await screen.findByRole("alert");
+    /** the API error message is shown to the user in the alert (AC-141) */
     expect(alert).toHaveTextContent(message);
+    /** the message appears exactly once, not duplicated by a toast (AC-141) */
     expect(screen.getAllByText(message)).toHaveLength(1);
     /** and no toast (role status) carries it */
     expect(screen.queryAllByRole("status").some((el) => el.textContent?.includes(message))).toBe(false);
@@ -312,6 +362,7 @@ describe("EvalCaseEditorModal", () => {
 
     /** the dialog is gone and the opener has focus again */
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    /** focus returns to the button that opened the editor (AC-146) */
     expect(opener).toHaveFocus();
   });
 });

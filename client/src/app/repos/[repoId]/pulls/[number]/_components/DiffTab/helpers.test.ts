@@ -101,6 +101,7 @@ describe("agentIdByFinding", () => {
       review("old", "a1", { findings: [finding("f2")] }),
       review("b", "a2", { findings: [finding("f3")] }),
     ]);
+    /** each finding maps to the agent of the latest review of that agent, and agent-less reviews are skipped */
     expect(Object.fromEntries(map)).toEqual({ f1: "a1", f3: "a2" });
   });
 });

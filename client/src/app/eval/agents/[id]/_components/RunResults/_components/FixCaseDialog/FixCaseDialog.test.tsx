@@ -44,15 +44,19 @@ describe("FixCaseDialog", () => {
     stub.handlers[SAVE] = () => json(422, { error: { code: "validation_error", message: "end_line must be >= start_line" } });
     const onClose = open(correct);
 
+    /** A near-miss in another category proposes changing the expected category to the finding's (AC-105) */
     expect(await screen.findByText("Set the expected category to bug")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save to case" }));
 
+    /** A rejected save is shown inline in an alert with the server message (AC-141) */
     expect(await screen.findByRole("alert")).toHaveTextContent("end_line must be >= start_line");
+    /** Saving sends the live case's name and notes with the corrected category, so nothing else is lost (AC-106) */
     expect(stub.calls.find((c) => c.key === SAVE)?.body).toEqual({
       name: "Null check case",
       notes: "keep me",
       expected_output: [{ file: "src/a.ts", start_line: 10, end_line: 12, category: "bug", must_mention: [] }],
     });
+    /** A failed save keeps the dialog open so the user can correct and retry (AC-141) */
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -62,13 +66,18 @@ describe("FixCaseDialog", () => {
     stub.handlers[SAVE] = () => json(200, makeCase());
     const onClose = open(correct);
 
+    /** A near-miss in the same category proposes adding a must-mention term (AC-105) */
     expect(await screen.findByText("Add a must-mention term")).toBeInTheDocument();
+    /** Save stays disabled until a term is chosen, so an empty fix cannot be saved (AC-106) */
     expect(screen.getByRole("button", { name: "Save to case" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "user" }));
+    /** Picking a code span copies it into the editable Term field (AC-105) */
     expect(screen.getByRole("textbox", { name: "Term" })).toHaveValue("user");
     await user.click(screen.getByRole("button", { name: "Save to case" }));
 
+    /** A successful save closes the dialog (AC-106) */
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+    /** The saved expectation keeps its fields and gains the chosen term (AC-106) */
     expect((stub.calls.find((c) => c.key === SAVE)?.body as { expected_output: unknown }).expected_output).toEqual([
       { file: "src/a.ts", start_line: 10, end_line: 12, category: "bug", must_mention: ["null", "user"], title: "Missing null check" },
     ]);
@@ -85,7 +94,9 @@ describe("FixCaseDialog", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Category" }), "security");
     await user.click(screen.getByRole("button", { name: "Save to case" }));
 
+    /** Saving sends a PUT to the case (AC-106) */
     await waitFor(() => expect(stub.calls.some((c) => c.key === SAVE)).toBe(true));
+    /** The chosen alternative category is what gets saved (AC-105, AC-106) */
     expect((stub.calls.find((c) => c.key === SAVE)?.body as { expected_output: { category: string }[] }).expected_output[0]?.category).toBe("security");
   });
 
@@ -97,21 +108,28 @@ describe("FixCaseDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Fix the case" });
     await screen.findByRole("textbox", { name: "Term" });
     await user.tab();
+    /** Focus stays inside the dialog while tabbing (AC-146) */
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
 
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Skip" }));
     await user.click(screen.getByRole("button", { name: "Close" }));
+    /** Escape, Skip and Close each dismiss the dialog (AC-107) */
     expect(onClose).toHaveBeenCalledTimes(3);
+    /** Dismissing never writes to the case (AC-107) */
     expect(stub.calls.some((c) => c.key.startsWith("PUT"))).toBe(false);
   });
 
   it("SPEC-05 AC-108: a changed case shows only the notice, no edit and no live request", async () => {
     open(wrong, makeResult({ case_changed: true }));
 
+    /** A changed case shows the notice that the case changed since the run (AC-108) */
     expect(await screen.findByText("The case changed since this run")).toBeInTheDocument();
+    /** No save action is offered for a changed case (AC-108) */
     expect(screen.queryByRole("button", { name: "Save to case" })).not.toBeInTheDocument();
+    /** No edit field is offered for a changed case (AC-108) */
     expect(screen.queryByRole("textbox", { name: "Term" })).not.toBeInTheDocument();
+    /** No request is made for a changed case, not even to load the live one (AC-108) */
     expect(stub.calls).toHaveLength(0);
   });
 
@@ -136,6 +154,7 @@ describe("FixCaseDialog", () => {
 
     /** the dialog is gone and the opener has focus again */
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    /** Focus returns to the button that opened the dialog (AC-146) */
     expect(opener).toHaveFocus();
   });
 });

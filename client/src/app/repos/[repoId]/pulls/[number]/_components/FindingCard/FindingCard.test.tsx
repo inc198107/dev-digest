@@ -66,9 +66,11 @@ describe("FindingCard (smoke, both themes)", () => {
 
   it("SPEC-05 AC-1, AC-2: renders the eval action next to Accept and Dismiss only with an agent id", () => {
     const { unmount } = renderWithIntl(<FindingCard f={FINDING} defaultExpanded agentId="a1" />);
+    /** with an agent id the card offers Turn into eval case (AC-1) */
     expect(screen.getByRole("button", { name: "Turn into eval case" })).toBeInTheDocument();
     unmount();
     renderWithIntl(<FindingCard f={FINDING} defaultExpanded agentId={null} />);
+    /** without an agent id the card does not offer Turn into eval case (AC-2) */
     expect(screen.queryByRole("button", { name: "Turn into eval case" })).not.toBeInTheDocument();
   });
 });

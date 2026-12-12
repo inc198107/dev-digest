@@ -171,50 +171,73 @@ describe("EvalsTab", () => {
     renderTab();
 
     const rows = await screen.findAllByRole("listitem");
+    /** the tab lists every eval case of the agent, one row each (AC-23) */
     expect(rows).toHaveLength(3);
     const first = within(rows[0]!);
+    /** a row shows the case name so the user can identify it (AC-24) */
     expect(first.getByText("stripe-key-leak")).toBeInTheDocument();
+    /** a row shows the case type, must find or must not flag (AC-24) */
     expect(first.getByText("must find")).toBeInTheDocument();
+    /** a row shows the case category (AC-24) */
     expect(first.getByText("security")).toBeInTheDocument();
+    /** a row shows how many more categories are hidden behind the first one (AC-24) */
     expect(first.getByText("+2")).toBeInTheDocument();
+    /** a row shows the status of its last run (AC-25) */
     expect(first.getByText("passed")).toBeInTheDocument();
+    /** a row summarises the last result: expected, matched and near-miss counts (AC-26) */
     expect(first.getByText("expected 3, matched 2 · 1 near-miss")).toBeInTheDocument();
+    /** an active case can be run, so its Run action is not disabled (AC-27) */
     expect(first.getByRole("button", { name: "Run stripe-key-leak" })).not.toHaveAttribute("aria-disabled");
+    /** every row offers an Edit action labelled with the case name (AC-28) */
     expect(first.getByRole("button", { name: "Edit stripe-key-leak" })).toBeVisible();
+    /** every row offers a Delete action labelled with the case name (AC-28) */
     expect(first.getByRole("button", { name: "Delete stripe-key-leak" })).toBeVisible();
+    /** a draft case is marked as draft (AC-35) */
     expect(within(rows[1]!).getByText("draft")).toBeInTheDocument();
+    /** a negative case is labelled must not flag, distinct from must find (AC-35) */
     expect(within(rows[1]!).getByText("must not flag")).toBeInTheDocument();
+    /** a case that was never run says so instead of showing a result (AC-36) */
     expect(within(rows[2]!).getByText("never run")).toBeInTheDocument();
+    /** a note explains that scoring is mechanical, not LLM-judged (AC-145) */
     expect(screen.getByText(/Scoring is mechanical/)).toBeInTheDocument();
+    /** the tab links to the full eval dashboard of this agent (AC-145) */
     expect(screen.getByRole("link", { name: "View full dashboard" })).toHaveAttribute("href", "/eval/agents/a1");
   });
 
   it("SPEC-05 AC-30 AC-31 AC-32 shows loading, then the empty state, and an error with Retry", async () => {
     handlers["GET /agents/a1/eval-cases"] = () => json(200, []);
     renderTab();
+    /** while cases load the user sees a loading indicator (AC-30) */
     expect(screen.getByText("Loading cases…")).toBeInTheDocument();
+    /** with no cases the user sees an empty state (AC-31) */
     expect(await screen.findByText(/No eval cases yet/)).toBeInTheDocument();
     cleanup();
 
     let fail = true;
     handlers["GET /agents/a1/eval-cases"] = () => (fail ? json(500, { error: { code: "internal", message: "boom" } }) : json(200, [summary()]));
     const user = renderTab();
+    /** a failed load shows an error message instead of an empty list (AC-32) */
     expect(await screen.findByText("Could not load eval cases")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));
+    /** Retry reloads the cases and shows them once the server recovers (AC-32) */
     expect(await screen.findByText("stripe-key-leak")).toBeInTheDocument();
   });
 
   it("SPEC-05 AC-33 AC-34 shows dashes without a headline run and the metrics with one", async () => {
     renderTab();
+    /** without any run the headline metrics are replaced by a no-runs placeholder (AC-33) */
     expect(await screen.findByText("No eval runs yet")).toBeInTheDocument();
     cleanup();
 
     handlers["GET /agents/a1/eval-runs"] = () =>
       json(200, history({ runs: [run({ status: "done" })], headline: METRICS }));
     renderTab();
+    /** with a headline run the pass rate is shown (AC-34) */
     expect(await screen.findByText("80%")).toBeInTheDocument();
+    /** with a headline run the passed / total case count is shown (AC-34) */
     expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    /** the no-runs placeholder disappears once a headline run exists (AC-34) */
     expect(screen.queryByText("No eval runs yet")).not.toBeInTheDocument();
   });
 
@@ -235,29 +258,36 @@ describe("EvalsTab", () => {
     await user.clear(nameBox);
     await user.type(nameBox, "renamed-case");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    /** after saving, the list shows the new case name (AC-37) */
     await waitFor(() => expect(screen.getByRole("button", { name: "Edit renamed-case" })).toBeInTheDocument());
 
     await user.click(within(dialog).getAllByRole("button", { name: "Close" }).at(-1)!);
+    /** closing the editor removes the case parameter from the URL (AC-47) */
     expect(nav.replace).toHaveBeenCalledWith("/agents/a1?tab=evals");
 
     cleanup();
     nav.search = "tab=evals&skill=1";
     renderTab();
     await user.click(await screen.findByRole("button", { name: "Edit renamed-case" }));
+    /** Edit puts the case id into the URL so the editor is linkable (AC-38) */
     expect(nav.replace).toHaveBeenLastCalledWith("/agents/a1?tab=evals&skill=1&case=c1");
   });
 
   it("SPEC-05 AC-38 shows an inline message for an unknown case or one of another agent", async () => {
     nav.search = "tab=evals&case=zz";
     renderTab();
+    /** a case id that does not exist shows an inline not-found message (AC-38) */
     expect(await screen.findByText("Eval case not found")).toBeInTheDocument();
+    /** an unknown case id does not hide the list of cases (AC-38) */
     expect(await screen.findByText("stripe-key-leak")).toBeInTheDocument();
     cleanup();
 
     handlers["GET /eval-cases/c9"] = () => json(200, { ...summary({ id: "c9", agent_id: "other" }), input_diff: "", input_files: [], input_meta: {} });
     nav.search = "tab=evals&case=c9";
     renderTab();
+    /** a case of another agent is reported as not found, like an unknown one (AC-38) */
     expect(await screen.findByText("Eval case not found")).toBeInTheDocument();
+    /** a case of another agent never opens the editor (AC-38) */
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -267,10 +297,13 @@ describe("EvalsTab", () => {
 
     await user.click(await screen.findByRole("button", { name: "Delete stripe-key-leak" }));
     const dialog = screen.getByRole("dialog", { name: "Delete eval case" });
+    /** opening the delete dialog deletes nothing yet (AC-29) */
     expect(calls.some((c) => c.key.startsWith("DELETE"))).toBe(false);
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 
+    /** confirming the dialog deletes the case (AC-29) */
     await waitFor(() => expect(calls.some((c) => c.key === "DELETE /eval-cases/c1")).toBe(true));
+    /** after the deletion the dialog closes (AC-29) */
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -280,7 +313,9 @@ describe("EvalsTab", () => {
 
     await user.click(await screen.findByRole("button", { name: "Run stripe-key-leak" }));
 
+    /** a 4xx from the start request is shown inline in the row (AC-141) */
     expect(await screen.findByRole("alert")).toHaveTextContent("A run is already in progress");
+    /** Run on a row starts a run limited to that single case (AC-55) */
     expect(calls.find((c) => c.key === "POST /agents/a1/eval-runs")?.body).toEqual({ case_ids: ["c1"] });
   });
 
@@ -289,15 +324,20 @@ describe("EvalsTab", () => {
     const user = renderTab();
 
     const btn = await screen.findByRole("button", { name: "Run stripe-key-leak" });
+    /** a draft case cannot be run, so its Run action is aria-disabled (AC-50) */
     expect(btn).toHaveAttribute("aria-disabled", "true");
+    /** assistive technology is told why the draft cannot be run (AC-50) */
     expect(btn).toHaveAccessibleDescription("Confirm the draft first");
+    /** the reason is also available as a tooltip (AC-50) */
     expect(btn).toHaveAttribute("title", "Confirm the draft first");
     /** The reason is visible text next to the button, not only a tooltip. */
     expect(screen.getByText("Confirm the draft first")).toBeVisible();
     /** The blocked button stays focusable so keyboard users reach the hint. */
     btn.focus();
+    /** the blocked button stays focusable so keyboard users can reach the hint (AC-50) */
     expect(btn).toHaveFocus();
     await user.click(btn);
+    /** clicking a blocked Run never starts a run (AC-50) */
     expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(false);
   });
 
@@ -305,9 +345,12 @@ describe("EvalsTab", () => {
     handlers["GET /agents/a1/eval-cases"] = () => json(200, [summary({ status: "draft" })]);
     const blockedUser = renderTab();
     const blocked = await screen.findByRole("button", { name: "Run all evals" });
+    /** Run all is blocked while no case is active (AC-53) */
     expect(blocked).toHaveAttribute("aria-disabled", "true");
+    /** the blocked Run all explains that there are no active cases (AC-53) */
     expect(blocked).toHaveAccessibleDescription("No active cases to run");
     await blockedUser.click(blocked);
+    /** clicking a blocked Run all opens no confirmation dialog (AC-53) */
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     cleanup();
 
@@ -316,14 +359,21 @@ describe("EvalsTab", () => {
     handlers["POST /agents/a1/eval-runs"] = () => json(202, run());
     const user = renderTab();
     await screen.findByText("two");
+    /** Run all becomes available once the agent has active cases (AC-53) */
     await waitFor(() => expect(screen.getByRole("button", { name: "Run all evals" })).not.toHaveAttribute("aria-disabled"));
     await user.click(screen.getByRole("button", { name: "Run all evals" }));
 
     const dialog = screen.getByRole("dialog", { name: "Run eval" });
+    /** the confirmation shows how many cases will run and the minimum LLM calls (AC-68) */
     expect(dialog).toHaveTextContent("Run 2 active cases · at least 2 LLM calls");
+    /** the confirmation shows the cost of the last eval run (AC-68) */
     expect(within(dialog).getByText("Last eval run cost: $0.12")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Run" }));
-    await waitFor(() => expect(calls.find((c) => c.key === "POST /agents/a1/eval-runs")?.body).toBeUndefined());
+    /** confirming the dialog sends the start request */
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(true));
+    const start = calls.find((c) => c.key === "POST /agents/a1/eval-runs");
+    /** "Run all" sends no case ids, so the server runs every active case (AC-54) */
+    expect(start?.body).toBeUndefined();
   });
 
   it("SPEC-05 AC-73 AC-74 shows k / N progress refreshed every 3 s and disables the run actions meanwhile", async () => {
@@ -332,22 +382,30 @@ describe("EvalsTab", () => {
     handlers["GET /agents/a1/eval-runs"] = () => json(200, history({ runs: [run({ cases_done: done })] }));
     const user = renderTab();
 
+    /** a running run shows its progress as done / total cases (AC-73) */
     expect(await screen.findByText("1 / 5 cases")).toBeInTheDocument();
     const runAll = screen.getByRole("button", { name: "Run all evals" });
     const runCase = screen.getByRole("button", { name: "Run stripe-key-leak" });
+    /** while a run is in progress Run all is blocked (AC-74) */
     expect(runAll).toHaveAttribute("aria-disabled", "true");
+    /** Run all explains that a run is in progress (AC-74) */
     expect(runAll).toHaveAccessibleDescription("A run is in progress");
+    /** while a run is in progress the per-case Run is blocked (AC-74) */
     expect(runCase).toHaveAttribute("aria-disabled", "true");
+    /** the per-case Run explains that a run is in progress (AC-74) */
     expect(runCase).toHaveAccessibleDescription("A run is in progress");
     await user.click(runAll);
     await user.click(runCase);
+    /** clicking blocked run actions opens no dialog (AC-74) */
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    /** clicking blocked run actions starts no second run (AC-74) */
     expect(calls.some((c) => c.key === "POST /agents/a1/eval-runs")).toBe(false);
 
     done = 3;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3100);
     });
+    /** the progress refreshes by polling about every 3 s without a reload (AC-73) */
     expect(await screen.findByText("3 / 5 cases")).toBeInTheDocument();
   });
 });

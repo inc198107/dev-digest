@@ -48,12 +48,15 @@ describe("toast actions", () => {
     await user.click(screen.getByRole("button", { name: "raise" }));
     /** Both action buttons are rendered next to the message. */
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    /** The second action button is rendered too. */
     expect(screen.getByRole("button", { name: "Open list" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
     /** Clicking an action runs its callback once and dismisses the toast. */
     expect(onUndo).toHaveBeenCalledTimes(1);
+    /** The action that was not clicked does not run. */
     expect(onOpen).not.toHaveBeenCalled();
+    /** The toast is gone from the screen after the action. */
     expect(screen.queryByText("Case removed")).toBeNull();
   });
 

@@ -11,6 +11,7 @@ describe("Sparkline", () => {
     const d = gaps.container.querySelector("path")!.getAttribute("d")!;
     /** Two real points give a two-vertex path, the null is not drawn as zero. */
     expect(d.match(/[ML]/g)).toHaveLength(2);
+    /** The path never contains NaN. */
     expect(d).not.toContain("NaN");
     cleanup();
 
@@ -18,6 +19,7 @@ describe("Sparkline", () => {
     const dSingle = single.container.querySelector("path")!.getAttribute("d")!;
     /** One point yields a valid path and a dot, with no NaN. */
     expect(dSingle).not.toContain("NaN");
+    /** A single point is drawn as a dot. */
     expect(single.container.querySelector("circle")).not.toBeNull();
     cleanup();
 

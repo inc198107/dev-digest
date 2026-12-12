@@ -61,6 +61,7 @@ describe("Modal", () => {
     await user.keyboard("{Escape}");
     /** Escape calls onClose. */
     expect(onClose).toHaveBeenCalledTimes(1);
+    /** After Escape the dialog is removed from the screen. */
     expect(screen.queryByRole("dialog")).toBeNull();
     /** Focus returns to the element that opened the modal. */
     expect(opener).toHaveFocus();
@@ -129,6 +130,7 @@ describe("Modal", () => {
     await user.keyboard("{Escape}");
     /** Only the topmost trap reacts. */
     expect(closeInner).toHaveBeenCalledTimes(1);
+    /** The covered outer dialog is not closed by the same Escape. */
     expect(closeOuter).not.toHaveBeenCalled();
   });
 
@@ -140,6 +142,7 @@ describe("Modal", () => {
     await user.keyboard("{Escape}");
     /** Default modals keep their old behaviour: no Escape handling. */
     expect(onClose).not.toHaveBeenCalled();
+    /** The dialog stays open because Escape is ignored without a focus trap. */
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 

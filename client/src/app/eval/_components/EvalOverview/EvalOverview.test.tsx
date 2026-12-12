@@ -167,20 +167,31 @@ describe("EvalOverview", () => {
     renderPage();
 
     const link = await screen.findByRole("link", { name: "Open eval dashboard of Security" });
+    /** the row links to the agent's own eval dashboard (AC-127) */
     expect(link).toHaveAttribute("href", "/eval/agents/a1");
+    /** the row names the agent's model (AC-125) */
     expect(within(link).getByText("gpt-x")).toBeInTheDocument();
+    /** the headline reads version, date, passed/total and the error count when above zero (AC-125) */
     expect(within(link).getByText(/v3 · Dec \d+ · 7\/9 pass · 2 errors/)).toBeInTheDocument();
+    /** the latest headline run's recall is shown on the row (AC-126) */
     expect(within(link).getByText("80%")).toBeInTheDocument();
+    /** the latest headline run's precision is shown on the row (AC-126) */
     expect(within(link).getByText("75%")).toBeInTheDocument();
+    /** the latest headline run's citation accuracy is shown on the row (AC-126) */
     expect(within(link).getByText("100%")).toBeInTheDocument();
+    /** an agent with headline runs gets a recall sparkline (AC-126) */
     expect(link.querySelector("svg")).not.toBeNull();
 
     const second = screen.getByRole("link", { name: "Open eval dashboard of Style" });
+    /** the second agent's row links to its own dashboard, in the order of the Agents list (AC-125, AC-127) */
     expect(second).toHaveAttribute("href", "/eval/agents/a2");
+    /** an agent without runs says so instead of a headline (AC-125) */
     expect(within(second).getByText("No eval runs yet")).toBeInTheDocument();
+    /** no sparkline is drawn when the agent has no runs (AC-126) */
     expect(second.querySelector("svg")).toBeNull();
 
     await user.tab();
+    /** the first Tab stop lands on the agent row link, so the row is keyboard-reachable (AC-127) */
     expect(link).toHaveFocus();
   });
 
@@ -191,7 +202,9 @@ describe("EvalOverview", () => {
     const link = await screen.findByRole("link", { name: "Open eval dashboard of Security" });
     /** Three bare percentages cannot be told apart: each carries its metric name on screen. */
     expect(within(link).getByText("Recall")).toBeInTheDocument();
+    /** the Precision value is captioned with its metric name (AC-126) */
     expect(within(link).getByText("Precision")).toBeInTheDocument();
+    /** the Citation value is captioned with its metric name (AC-126) */
     expect(within(link).getByText("Citation")).toBeInTheDocument();
     /** The link's label names only the agent, so its description carries the metrics for screen readers. */
     expect(link).toHaveAccessibleDescription(/Recall 80%.*Precision 75%.*Citation 100%/);
@@ -216,6 +229,7 @@ describe("EvalOverview", () => {
     };
     /** one plotted point per non-null trend value */
     expect(await vertices("Open eval dashboard of Security")).toBe(2);
+    /** a trend with gaps plots only its four non-null points (AC-126) */
     expect(await vertices("Open eval dashboard of Style")).toBe(4);
   });
 
@@ -249,11 +263,17 @@ describe("EvalOverview", () => {
 
     const table = await screen.findByRole("table");
     const rows = within(table).getAllByRole("row").slice(1);
+    /** only the 6 most recently started runs are listed (AC-128) */
     expect(rows).toHaveLength(6);
+    /** the newest run comes first and shows its agent version (AC-128) */
     expect(within(rows[0]!).getByText("v8")).toBeInTheDocument();
+    /** a run shows its passed/total cases as "p / s" (AC-128) */
     expect(within(rows[0]!).getByText("7 / 9")).toBeInTheDocument();
+    /** a failed run's status is a text label, not only an icon (AC-145) */
     expect(within(rows[0]!).getByText("failed")).toBeInTheDocument();
+    /** the sixth row is the sixth newest run, so older runs are cut off (AC-128) */
     expect(within(rows[5]!).getByText("v3")).toBeInTheDocument();
+    /** a finished run's status is a text label, not only an icon (AC-145) */
     expect(within(rows[1]!).getByText("done")).toBeInTheDocument();
   });
 
@@ -261,7 +281,9 @@ describe("EvalOverview", () => {
     handlers[DASHBOARD_URL] = () => json(200, dashboard());
     renderPage();
 
+    /** a workspace without agents shows the empty state (AC-133) */
     expect(await screen.findByText("No agents yet")).toBeInTheDocument();
+    /** the empty state offers a link to the Agents page (AC-133) */
     expect(screen.getByRole("link", { name: "Go to Agents" })).toHaveAttribute("href", "/agents");
   });
 
@@ -269,8 +291,11 @@ describe("EvalOverview", () => {
     handlers[DASHBOARD_URL] = () => json(200, dashboard({ agents: [agent({})] }));
     renderPage();
 
+    /** a loading status is announced while the dashboard request is in flight (AC-135) */
     expect(screen.getByRole("status", { name: "Loading eval dashboard…" })).toBeInTheDocument();
+    /** once the data arrives the agent row replaces the loading state (AC-135) */
     expect(await screen.findByRole("link", { name: /Open eval dashboard of Security/ })).toBeInTheDocument();
+    /** the loading status disappears after the data arrived (AC-135) */
     expect(screen.queryByRole("status", { name: "Loading eval dashboard…" })).not.toBeInTheDocument();
   });
 
@@ -283,11 +308,14 @@ describe("EvalOverview", () => {
         : json(200, dashboard({ agents: [agent({})] }));
     renderPage();
 
+    /** a failed dashboard request shows an inline error (AC-136) */
     expect(await screen.findByText("Could not load the eval dashboard")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Retry" }));
 
+    /** Retry after the failure loads the dashboard and shows the agent row (AC-136) */
     expect(await screen.findByRole("link", { name: /Open eval dashboard of Security/ })).toBeInTheDocument();
+    /** Retry issues a new dashboard request instead of reusing the failed one (AC-136) */
     expect(requested.filter((r) => r === DASHBOARD_URL).length).toBeGreaterThanOrEqual(2);
   });
 });

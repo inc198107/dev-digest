@@ -18,6 +18,7 @@ describe("LineChart", () => {
     );
     /** The chart mounts with null gaps and exposes its accessible name. */
     expect(screen.getByRole("group", { name: "Recall over runs" })).toBeInTheDocument();
+    /** Null gaps never leak NaN into the rendered chart. */
     expect(container.innerHTML).not.toContain("NaN");
   });
 
@@ -34,7 +35,9 @@ describe("LineChart", () => {
     );
     /** Each marker is an img with its label, at index / (n - 1) of the width. */
     expect(screen.getByRole("img", { name: "Start" }).style.left).toBe("0%");
+    /** A middle marker sits at half of the chart width. */
     expect(screen.getByRole("img", { name: "Prompt changed" }).style.left).toBe("50%");
+    /** The last marker sits at the full chart width. */
     expect(screen.getByRole("img", { name: "End" }).style.left).toBe("100%");
   });
 });
@@ -56,6 +59,7 @@ describe("isolatedPoints", () => {
     expect([...isolatedPoints([null, 0.8, null])]).toEqual([1]);
     /** Points joined by a segment need no dot. */
     expect([...isolatedPoints([0.7, 0.8, null, 0.9])]).toEqual([3]);
+    /** A series with no points has no isolated points. */
     expect(isolatedPoints([null, null]).size).toBe(0);
   });
 });

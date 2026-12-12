@@ -70,19 +70,29 @@ describe("EvalKpiCards", () => {
   it("SPEC-05 AC-33 AC-130 shows ratios, p / s, errors and invalid citations with pp deltas, and a dash for null", () => {
     renderCards(HISTORY, true);
 
+    /** The recall card is labelled. */
     expect(screen.getByText("Recall")).toBeInTheDocument();
+    /** The recall card shows the ratio as a whole percentage. */
     expect(screen.getByText("80%")).toBeInTheDocument();
+    /** The recall delta shows a signed pp value. */
     expect(screen.getByText("+3.0 pp")).toBeInTheDocument();
+    /** The citation accuracy card shows its ratio as a percentage. */
     expect(screen.getByText("95%")).toBeInTheDocument();
+    /** A negative delta shows a minus sign with pp. */
     expect(screen.getByText("-1.5 pp")).toBeInTheDocument();
     /** passed 7, failed 2 → scored 9; error is not scored. */
     expect(screen.getByText("7 / 9")).toBeInTheDocument();
+    /** The pass-rate delta shows a signed pp value. */
     expect(screen.getByText("+5.0 pp")).toBeInTheDocument();
+    /** The errors card is present. */
     expect(screen.getByText("Errors")).toBeInTheDocument();
+    /** The invalid citations card is present. */
     expect(screen.getByText("Invalid citations")).toBeInTheDocument();
+    /** The invalid citations card shows the run's count. */
     expect(screen.getByText("3")).toBeInTheDocument();
     /** precision is null → dash and no delta. */
     expect(screen.getByText("—")).toBeInTheDocument();
+    /** Reviewed metrics stay hidden while no pair has a verdict. */
     expect(screen.queryByText(/Reviewed/)).not.toBeInTheDocument();
   });
 
@@ -116,6 +126,7 @@ describe("EvalKpiCards", () => {
     expect(vertices).toHaveLength(4);
     /** the precision line skips its null point, the others plot all three */
     expect(vertices.filter((n) => n === 2)).toHaveLength(1);
+    /** The three-point series plot all three vertices. */
     expect(vertices.filter((n) => n === 3)).toHaveLength(3);
   });
 
@@ -133,17 +144,24 @@ describe("EvalKpiCards", () => {
   it("SPEC-05 AC-34 without a headline run every card is a dash and the empty text shows", () => {
     renderCards({ ...HISTORY, headline: null, previous: null, deltas: null, trend: [] });
 
+    /** With no headline run the empty text is shown (AC-34). */
     expect(screen.getByText("No eval runs yet")).toBeInTheDocument();
+    /** With no headline run all six cards show a dash (AC-34). */
     expect(screen.getAllByText("—")).toHaveLength(6);
   });
 
   it("SPEC-05 AC-104 reviewed recall and precision appear with the pair label once a verdict exists", () => {
     renderCards({ ...HISTORY, headline: { ...METRICS, pairs_reviewed: 4 } });
 
+    /** The reviewed recall card appears once a verdict exists. */
     expect(screen.getByText("Reviewed Recall")).toBeInTheDocument();
+    /** The reviewed precision card appears once a verdict exists. */
     expect(screen.getByText("Reviewed Precision")).toBeInTheDocument();
+    /** Both reviewed cards carry the pair-count label. */
     expect(screen.getAllByText("Reviewed · 4 of 10 pairs")).toHaveLength(2);
+    /** The reviewed recall card shows its value. */
     expect(screen.getByText("70%")).toBeInTheDocument();
+    /** The reviewed precision card shows its value. */
     expect(screen.getByText("90%")).toBeInTheDocument();
   });
 });

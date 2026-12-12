@@ -1,0 +1,231 @@
+import React from "react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { render, screen, cleanup, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { EvalDashboard, EvalDashboardAgent, EvalRun, EvalRunRecord } from "@devdigest/shared";
+import evalMessages from "../../../../../messages/en/eval.json";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("@/components/app-shell", () => ({
+  AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+import { EvalOverview } from "./EvalOverview";
+
+const DASHBOARD_URL = "GET /evals/dashboard";
+
+/**
+ * @param status HTTP status.
+ * @param body Response body.
+ * @returns A JSON response.
+ */
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+let handlers: Record<string, () => Response | Promise<Response>>;
+let requested: string[];
+let clients: QueryClient[];
+
+/** Routes `fetch` to `handlers` by `METHOD path?query` and records every request. */
+function installFetch() {
+  requested = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const u = new URL(url);
+      const key = `${init?.method ?? "GET"} ${u.pathname}${u.search}`;
+      requested.push(key);
+      const handler = handlers[key];
+      return handler ? await handler() : json(404, { error: { code: "not_found", message: `no stub for ${key}` } });
+    }),
+  );
+}
+
+/**
+ * @param patch Fields to override.
+ * @returns Run metrics.
+ */
+function metrics(patch: Partial<EvalRun> = {}): EvalRun {
+  return {
+    recall: 0.8,
+    precision: 0.75,
+    citation_accuracy: 1,
+    reviewed_recall: null,
+    reviewed_precision: null,
+    cases_passed: 7,
+    cases_failed: 2,
+    cases_error: 0,
+    invalid_citations: 0,
+    near_misses: 0,
+    unlabelled: 0,
+    pairs_total: 0,
+    pairs_reviewed: 0,
+    duration_ms: 1000,
+    cost_usd: 0.01,
+    ...patch,
+  };
+}
+
+/**
+ * @param patch Fields to override.
+ * @returns A run record.
+ */
+function run(patch: Partial<EvalRunRecord>): EvalRunRecord {
+  return {
+    id: "run1",
+    agent_id: "a1",
+    agent_name: "Security",
+    status: "done",
+    ran_at: "2026-12-05T12:00:00Z",
+    finished_at: "2026-12-05T12:01:00Z",
+    cases_total: 9,
+    cases_done: 9,
+    agent_version: 3,
+    model: "m",
+    config_hash: "abcdef123",
+    dataset_fingerprint: "ds1",
+    metrics: metrics(),
+    ...patch,
+  };
+}
+
+/**
+ * @param patch Fields to override.
+ * @returns A dashboard agent.
+ */
+function agent(patch: Partial<EvalDashboardAgent>): EvalDashboardAgent {
+  return {
+    agent_id: "a1",
+    agent_name: "Security",
+    provider: "openrouter",
+    model: "gpt-x",
+    headline: metrics(),
+    recall_trend: [0.5, null, 0.8],
+    ...patch,
+  };
+}
+
+/**
+ * @param patch Fields to override.
+ * @returns A dashboard response.
+ */
+function dashboard(patch: Partial<EvalDashboard> = {}): EvalDashboard {
+  return { agents: [], recent_runs: [], alert: null, ...patch };
+}
+
+/** @returns The rendered overview over the real dashboard hook. */
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(qc);
+  return render(
+    <QueryClientProvider client={qc}>
+      <NextIntlClientProvider locale="en" messages={{ eval: evalMessages }}>
+        <EvalOverview />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  clients = [];
+  handlers = {};
+  installFetch();
+});
+afterEach(() => {
+  cleanup();
+  for (const qc of clients) qc.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("EvalOverview", () => {
+  it("SPEC-05 AC-125 AC-126 AC-127 an agent row shows model, headline, metrics and a keyboard-reachable link", async () => {
+    const user = userEvent.setup();
+    handlers[DASHBOARD_URL] = () =>
+      json(
+        200,
+        dashboard({
+          agents: [
+            agent({ headline: metrics({ cases_error: 2 }) }),
+            agent({ agent_id: "a2", agent_name: "Style", model: "gpt-y", headline: null, recall_trend: [] }),
+          ],
+          recent_runs: [run({ metrics: metrics({ cases_error: 2 }) })],
+        }),
+      );
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Open eval dashboard of Security" });
+    expect(link).toHaveAttribute("href", "/eval/agents/a1");
+    expect(within(link).getByText("gpt-x")).toBeInTheDocument();
+    expect(within(link).getByText(/v3 · Dec \d+ · 7\/9 pass · 2 errors/)).toBeInTheDocument();
+    expect(within(link).getByText("80%")).toBeInTheDocument();
+    expect(within(link).getByText("75%")).toBeInTheDocument();
+    expect(within(link).getByText("100%")).toBeInTheDocument();
+    expect(link.querySelector("svg")).not.toBeNull();
+
+    const second = screen.getByRole("link", { name: "Open eval dashboard of Style" });
+    expect(second).toHaveAttribute("href", "/eval/agents/a2");
+    expect(within(second).getByText("No eval runs yet")).toBeInTheDocument();
+    expect(second.querySelector("svg")).toBeNull();
+
+    await user.tab();
+    expect(link).toHaveFocus();
+  });
+
+  it("SPEC-05 AC-128 AC-145 recent runs are limited to 6, newest first, with an icon-and-text status", async () => {
+    const runs = Array.from({ length: 8 }, (_, i) =>
+      run({
+        id: `r${i}`,
+        agent_version: i + 1,
+        ran_at: `2026-12-0${i + 1}T12:00:00Z`,
+        status: i === 7 ? "failed" : "done",
+      }),
+    );
+    handlers[DASHBOARD_URL] = () => json(200, dashboard({ agents: [agent({})], recent_runs: runs }));
+    renderPage();
+
+    const table = await screen.findByRole("table");
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(6);
+    expect(within(rows[0]!).getByText("v8")).toBeInTheDocument();
+    expect(within(rows[0]!).getByText("7 / 9")).toBeInTheDocument();
+    expect(within(rows[0]!).getByText("failed")).toBeInTheDocument();
+    expect(within(rows[5]!).getByText("v3")).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("done")).toBeInTheDocument();
+  });
+
+  it("SPEC-05 AC-133 no agents shows an empty state linking to /agents", async () => {
+    handlers[DASHBOARD_URL] = () => json(200, dashboard());
+    renderPage();
+
+    expect(await screen.findByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Agents" })).toHaveAttribute("href", "/agents");
+  });
+
+  it("SPEC-05 AC-135 a loading state shows until the dashboard arrives", async () => {
+    handlers[DASHBOARD_URL] = () => json(200, dashboard({ agents: [agent({})] }));
+    renderPage();
+
+    expect(screen.getByRole("status", { name: "Loading eval dashboard…" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Open eval dashboard of Security/ })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Loading eval dashboard…" })).not.toBeInTheDocument();
+  });
+
+  it("SPEC-05 AC-136 a failed request shows an inline error whose Retry reloads the data", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    handlers[DASHBOARD_URL] = () =>
+      fail
+        ? json(500, { error: { code: "internal", message: "boom" } })
+        : json(200, dashboard({ agents: [agent({})] }));
+    renderPage();
+
+    expect(await screen.findByText("Could not load the eval dashboard")).toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByRole("link", { name: /Open eval dashboard of Security/ })).toBeInTheDocument();
+    expect(requested.filter((r) => r === DASHBOARD_URL).length).toBeGreaterThanOrEqual(2);
+  });
+});

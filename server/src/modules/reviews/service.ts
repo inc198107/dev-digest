@@ -177,12 +177,17 @@ export class ReviewService {
     }
     const runIds = rows.flatMap(({ review }) => (review.runId ? [review.runId] : []));
     const costs = await this.repo.costByRunIds(workspaceId, runIds);
+    const caseIds = await this.container.evalCaseLinks.byFindingIds(
+      workspaceId,
+      rows.flatMap(({ findings }) => findings.map((f) => f.id)),
+    );
     return rows.map(({ review, findings }) =>
       reviewToDto(
         review,
         findings,
         review.agentId ? names.get(review.agentId) : null,
         review.runId ? (costs.get(review.runId) ?? null) : null,
+        caseIds,
       ),
     );
   }

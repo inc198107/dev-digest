@@ -22,7 +22,7 @@ import type { DiffTarget } from "../../_lib/diff-target";
 import { FindingCard } from "../FindingCard";
 import { RoleGroupHeader } from "../RoleGroupHeader";
 import { COLLAPSED_ROLES, ROLE_LABEL_KEY } from "./constants";
-import { diffFindings, groupFindingFiles, pickLatestReviewPerAgent, severityLabelKey } from "./helpers";
+import { agentIdByFinding, diffFindings, groupFindingFiles, pickLatestReviewPerAgent, severityLabelKey } from "./helpers";
 import { s } from "./styles";
 
 interface DiffTabProps {
@@ -51,6 +51,7 @@ export function DiffTab({ prId, filesCount, files, canComment, target = null }: 
   const commentCount = comments?.length ?? 0;
   const hasReview = pickLatestReviewPerAgent(reviews ?? []).length > 0;
   const findings = React.useMemo(() => diffFindings(reviews ?? []), [reviews]);
+  const agentIds = React.useMemo(() => agentIdByFinding(reviews ?? []), [reviews]);
 
   const annotations: DiffAnnotationsApi = {
     visible: showComments,
@@ -69,6 +70,7 @@ export function DiffTab({ prId, filesCount, files, canComment, target = null }: 
               <FindingCard
                 f={f}
                 defaultExpanded
+                agentId={agentIds.get(f.id)}
                 onAction={(a) => action.mutate({ findingId: f.id, action: a, prId: prId ?? undefined })}
                 pending={action.isPending}
               />

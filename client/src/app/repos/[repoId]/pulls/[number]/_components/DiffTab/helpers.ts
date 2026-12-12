@@ -44,3 +44,18 @@ export function severityLabelKey(severity: string): "blocker" | "warning" | "sug
 export function groupFindingFiles(group: SmartDiffGroup): number {
   return group.files.filter((f) => f.finding_lines.length > 0).length;
 }
+
+/**
+ * Agent that owns each finding shown in the diff; the selection rule is
+ * {@link pickLatestReviewPerAgent}, unchanged.
+ * @param reviews Reviews, newest first.
+ * @returns Map from finding id to the agent id of its review.
+ */
+export function agentIdByFinding(reviews: ReviewRecord[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of pickLatestReviewPerAgent(reviews)) {
+    if (r.agent_id === null) continue;
+    for (const f of r.findings) out.set(f.id, r.agent_id);
+  }
+  return out;
+}

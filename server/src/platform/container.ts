@@ -7,6 +7,7 @@ import type {
   Embedder,
   FeatureModelId,
   LLMProvider,
+  Finding,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -75,6 +76,15 @@ import type {
   BriefStore,
 } from '../modules/brief/ports.js';
 import { classifyFile } from '../modules/reviews/smart-diff/classify.js';
+import { DrizzleEvalCaseStore } from '../modules/eval/infrastructure/cases-repository.js';
+import type {
+  EvalAgentDirectory,
+  EvalCaseStore,
+  EvalDiffParser,
+  EvalFindingSource,
+} from '../modules/eval/application/ports.js';
+import type { EvalCaseLinkReader } from '../modules/reviews/ports.js';
+import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { SingleAttemptLlm, createSingleAttemptLlm } from '../adapters/llm/single-attempt.js';
 import { createPromptLog, type PromptLog } from './prompt-log.js';
 
@@ -159,6 +169,10 @@ export class Container {
   private _briefIntentSource?: BriefIntentSource;
   private _briefBlastSource?: BriefBlastSource;
   private _briefStore?: BriefStore;
+  private _evalCasesStore?: EvalCaseStore;
+  private _evalFindingSource?: EvalFindingSource;
+  private _evalAgentDirectory?: EvalAgentDirectory;
+  private _evalCaseLinks?: EvalCaseLinkReader;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -390,6 +404,94 @@ export class Container {
   get intentForReview(): IntentForReviewPort {
     const service = this.intentService;
     return (workspaceId, prId, ctx) => service.forReview(workspaceId, prId, ctx);
+  }
+
+  /** Eval cases persistence (workspace-scoped Drizzle store). */
+  get evalCasesStore(): EvalCaseStore {
+    return (this._evalCasesStore ??= new DrizzleEvalCaseStore(this.db));
+  }
+
+  /**
+   * What the eval module reads of a finding: the finding, its review's agent and decision, the PR
+   * meta and the patches of the PR's files, over the review repository. A finding whose pull
+   * request belongs to another workspace resolves to undefined (SPEC-05 AC-139).
+   * @returns The lazily built, cached finding source.
+   */
+  get evalFindingSource(): EvalFindingSource {
+    return (this._evalFindingSource ??= {
+      get: async (workspaceId, findingId) => {
+        const ctx = await this.reviewRepo.findingContext(findingId);
+        if (!ctx || ctx.pull.workspaceId !== workspaceId) return undefined;
+        const repo = await this.reviewRepo.getRepo(ctx.pull.repoId);
+        if (!repo) return undefined;
+        const files = await this.reviewRepo.getPrFiles(ctx.pull.id);
+        const f = ctx.finding;
+        return {
+          id: f.id,
+          agent_id: ctx.review.agentId,
+          decision: f.acceptedAt ? 'accepted' : f.dismissedAt ? 'dismissed' : null,
+          finding: {
+            file: f.file,
+            start_line: f.startLine,
+            end_line: f.endLine,
+            category: f.category as Finding['category'],
+            severity: f.severity as Finding['severity'],
+            title: f.title,
+            rationale: f.rationale,
+            suggestion: f.suggestion,
+          },
+          pr: {
+            number: ctx.pull.number,
+            repo_full_name: repo.fullName,
+            title: ctx.pull.title,
+            body: ctx.pull.body ?? '',
+            head_sha: ctx.pull.headSha,
+          },
+          files: files.map((p) => ({ path: p.path, patch: p.patch })),
+        };
+      },
+    });
+  }
+
+  /**
+   * What the eval module reads of agents, over the agents repository.
+   * @returns The lazily built, cached agent directory.
+   */
+  get evalAgentDirectory(): EvalAgentDirectory {
+    return (this._evalAgentDirectory ??= {
+      get: async (workspaceId, id) => {
+        const a = await this.agentsRepo.getById(workspaceId, id);
+        if (!a) return undefined;
+        return {
+          id: a.id,
+          name: a.name,
+          version: a.version,
+          provider: a.provider,
+          model: a.model,
+          strategy: a.strategy,
+          system_prompt: a.systemPrompt,
+        };
+      },
+      list: async (workspaceId) => {
+        const rows = await this.agentsRepo.list(workspaceId);
+        return rows.map((a) => ({ id: a.id, name: a.name, provider: a.provider, model: a.model }));
+      },
+    });
+  }
+
+  /** Diff parser for the eval module (wraps the git adapter's unified diff parser). */
+  get evalDiffParser(): EvalDiffParser {
+    return parseUnifiedDiff;
+  }
+
+  /**
+   * The reviews module's read port over eval case links (finding id to case id).
+   * @returns The lazily built, cached link reader.
+   */
+  get evalCaseLinks(): EvalCaseLinkReader {
+    return (this._evalCaseLinks ??= {
+      byFindingIds: (workspaceId, findingIds) => this.evalCasesStore.linksByFindingIds(workspaceId, findingIds),
+    });
   }
 
   get codeIndex(): CodeIndex {

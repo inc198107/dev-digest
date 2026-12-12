@@ -6,6 +6,16 @@ import type { RunDetail } from '@devdigest/shared';
  * routes plugin from the container's `reviewRepo`.
  */
 
+/** Reverse link from findings to the eval cases created from them (SPEC-05 AC-21). */
+export interface EvalCaseLinkReader {
+  /**
+   * @param workspaceId Tenant scope.
+   * @param findingIds Finding ids to look up.
+   * @returns Eval case id by finding id; findings without a case are absent.
+   */
+  byFindingIds(workspaceId: string, findingIds: string[]): Promise<Map<string, string>>;
+}
+
 /** Read side of one review run: its summary, the PR it ran on and the review it produced. */
 export interface RunDetailReader {
   /**

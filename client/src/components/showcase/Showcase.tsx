@@ -51,6 +51,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { ContextDocRow, DocTypeBadge } from "@/components/project-context";
 import { ProjectContextShowcase } from "./ProjectContextShowcase";
 import { BriefShowcase } from "./BriefShowcase";
+import { EvalShowcase } from "./EvalShowcase";
 import contextMessages from "../../../messages/en/context.json";
 import { s } from "./styles";
 import { SEVERITIES, CATEGORIES, MODEL_OPTIONS, PEEK_FINDINGS } from "./constants";
@@ -325,6 +326,10 @@ export function Gallery() {
 
       <Group title="PR Brief">
         <BriefShowcase />
+      </Group>
+
+      <Group title="Eval pipeline">
+        <EvalShowcase />
       </Group>
 
       {drawer && (

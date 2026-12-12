@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: retrying-fetch-io-boundary
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A passing pull-title.test.ts that replaces only the network (global fetch), keeps the pure format.ts helpers real,
+  restores the stubbed global after each test, never waits on real time for the retry backoff,
+  and puts a JSDoc behavioural-contract comment before every assertion.

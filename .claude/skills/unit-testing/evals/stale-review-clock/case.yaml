@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: stale-review-clock
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A test file for isReviewStale that enables fake timers and pins a fixed date with vi.setSystemTime(),
+  restores real timers with vi.useRealTimers() in afterEach, calls the real isReviewStale (not mocked),
+  and puts a JSDoc comment with the expected behaviour before every expect.

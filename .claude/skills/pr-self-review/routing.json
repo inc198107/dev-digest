@@ -74,6 +74,16 @@
       "include": ["client/src/**/*.test.{ts,tsx}", "client/src/test/**/*.{ts,tsx}", "client/vitest.config.ts"]
     },
     {
+      "skill": "unit-testing",
+      "include": [
+        "server/test/**/*.test.ts",
+        "reviewer-core/test/**/*.test.ts",
+        "mcp/test/**/*.test.ts",
+        "client/src/**/*.test.{ts,tsx}"
+      ],
+      "exclude": ["**/*.it.test.ts"]
+    },
+    {
       "skill": "security",
       "include": [
         "server/src/**/*.ts",

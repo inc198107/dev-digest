@@ -108,6 +108,15 @@ cd e2e && npm install && npm test
   committed file). CI therefore invokes the split with
   `pnpm exec vitest run …` rather than relying on committed `test:unit` /
   `test:integration` scripts.
+- **Integration tests that build the app use `offlineOverrides()`** (`server/test/helpers/offline.ts`): a
+  `MockSecretsProvider` with no keys and a mocked `openrouter` that answers the PR-intent classifier, so a review
+  run never reaches OpenRouter or GitHub or reads the developer's `~/.devdigest/secrets.json`. Pass the test's own
+  providers as the argument; they win over the defaults.
+- **Eval runs in tests.** The eval executor runs detached from the request, so tests inject
+  `ContainerOverrides.evalBackground` and await its task instead of polling the status, and use a counting fake
+  `openrouter` provider to assert how many model calls a run made (`server/test/eval-runs.it.test.ts`).
+- **429 on a route-level rate limit** is checked on a bare `Fastify()` with `@fastify/rate-limit` registered
+  `global: false` (`server/test/eval-runs-routes.test.ts`); `NODE_ENV=test` turns the global limit off (see `server/README.md`, Environment).
 - **Hermetic by default.** Reach for `src/adapters/mocks.ts` (MockLLMProvider,
   MockGitClient) rather than real network/keys.
 - **E2E specs are deterministic batch JSON** (`e2e/specs/*.flow.json`) using

@@ -65,11 +65,11 @@ Statuses are a snapshot of 2026-12-05 (`main` at 9391392): re-check the client b
 | agents | agent-config | Agent Editor Config | ScreenAgents tab=Config | screen_agents.jsx | `/agents/[id]`, `client/src/app/agents/[id]/_components/AgentEditor/_components/ConfigTab/` | implemented |
 | agents | agent-skills | Agent Editor Skills | ScreenAgents tab=Skills | screen_agents.jsx | `client/src/app/agents/[id]/_components/AgentEditor/_components/SkillsTab/` | implemented |
 | agents | agent-context | Agent Editor Context | ScreenAgents tab=Context | screen_agents.jsx, context_docs.jsx | `client/src/app/agents/[id]/_components/AgentEditor/_components/ContextTab/`; "Serializes as" implemented (grouped, paths only, ≈ N tokens per group) | implemented |
-| agents | agent-evals | Agent Editor Evals | ScreenAgents tab=Evals | screen_agents.jsx | none | not implemented |
+| agents | agent-evals | Agent Editor Evals | ScreenAgents tab=Evals | screen_agents.jsx | `client/src/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/`; deviations: no Files tab, Linked issue, "Run on save" or "Promote"; row actions always visible | implemented |
 | agents | agent-stats | Agent Editor Stats | ScreenAgents tab=Stats | screen_agents.jsx, charts.jsx | none | not implemented |
 | agents | agent-ci | Agent Editor CI | ScreenAgents tab=CI | screen_agents.jsx | none | not implemented |
-| agents | evalcase | Eval Case Editor (N3) | ScreenEvalCase | screen_cizruns.jsx | none | not implemented |
-| agents | evalcase-seeded | Eval Case seeded from dismissed finding | ScreenEvalCase seed | screen_cizruns.jsx | none | not implemented |
+| agents | evalcase | Eval Case Editor (N3) | ScreenEvalCase | screen_cizruns.jsx | `client/src/components/eval-case-editor/`; deviation: a `must_not_flag` expectation carries a location instead of "assert empty" | implemented |
+| agents | evalcase-seeded | Eval Case seeded from dismissed finding | ScreenEvalCase seed | screen_cizruns.jsx | `client/src/components/eval-case-editor/`, reached through the FindingCard action "Turn into eval case", which links to `/agents/:id?tab=evals&case=<id>` | implemented |
 | skills-lab | skill-config | Skill Editor Config | ScreenSkillsLab tab=Config | screen_skills.jsx | `/skills/[id]`, `client/src/app/skills/[id]/_components/SkillEditorView/_components/ConfigTab/` | implemented |
 | skills-lab | skill-context | Skill Editor Context | ScreenSkillsLab tab=Context | screen_skills.jsx, context_docs.jsx | `client/src/app/skills/[id]/_components/SkillEditorView/_components/ProjectContextTab/`; "Serializes as" implemented (grouped, paths only, ≈ N tokens per group) | implemented |
 | skills-lab | skill-preview | Skill Editor Preview | ScreenSkillsLab tab=Preview | screen_skills.jsx | `client/src/app/skills/[id]/_components/SkillEditorView/_components/PreviewTab/` | implemented |
@@ -77,8 +77,8 @@ Statuses are a snapshot of 2026-12-05 (`main` at 9391392): re-check the client b
 | skills-lab | skill-stats | Skill Editor Stats | ScreenSkillsLab tab=Stats | screen_skills.jsx | `client/src/app/skills/[id]/_components/SkillEditorView/_components/StatsTab/` | implemented |
 | skills-lab | skill-versions | Skill Editor Versions | ScreenSkillsLab tab=Versions | screen_skills.jsx | `client/src/app/skills/[id]/_components/SkillEditorView/_components/VersionsTab/` | implemented |
 | skills-lab | skill-community | Community search drawer | ScreenSkillsLab searchOpen | screen_skills.jsx | `client/src/app/skills/_components/AddSkill/_components/CommunitySearchDrawer/` | implemented |
-| skills-lab | eval-dashboard | Eval Dashboard | ScreenEval | screen_skills.jsx (ScreenEval) | none | not implemented |
-| skills-lab | eval-compare | Eval Dashboard compare runs | ScreenEval compareOpen | screen_skills.jsx (RunCompare) | none | not implemented |
+| skills-lab | eval-dashboard | Eval Dashboard | ScreenEval | screen_skills.jsx (ScreenEval) | `client/src/app/eval/` (`EvalOverview/`), `client/src/app/eval/agents/[id]/`; deviations: no "30 days" filter, alert banner or "Run all agents"; "Traces passed" reads "Cases passed"; history rows add config hash, dataset version, invalid citations, near-misses and errors | implemented |
+| skills-lab | eval-compare | Eval Dashboard compare runs | ScreenEval compareOpen | screen_skills.jsx (RunCompare) | `client/src/app/eval/agents/[id]/_components/CompareModal/`; deviation: also diffs model, strategy and skills, not only the system prompt | implemented |
 | multiagent | ma-config | Multi-Agent configure run | ScreenMultiAgent phase=config prNum=482 | screen_multiagent.jsx | none | not implemented |
 | multiagent | ma-config-empty | Multi-Agent no PR chosen | ScreenMultiAgent prNum=null | screen_multiagent.jsx | none | not implemented |
 | multiagent | ma-cols | Columns (results) | ScreenMultiAgent view=columns | screen_multiagent.jsx (screen_personas.jsx older variant) | none | not implemented |
@@ -171,7 +171,7 @@ occurrences. Absence of a keyword means the design has no such state; it does no
 - **Concurrent runs on one PR:** 0 hits in product files (the one `already running` match is in
   `design-canvas.jsx` tooling). No disabled Run Review, queue or duplicate-run guard.
 - **API restart during a run:** 0 hits in product files (`restart` is only in tooling and diff mock
-  text). No orphaned/"interrupted" run status; seen statuses are running, completed, error.
+  text). No orphaned/"interrupted" run status; seen statuses are running, completed, error. The eval pipeline (SPEC-05) adds an `interrupted` run status without a design artboard.
 - **External writes without confirm or undo:** `Post review` in `ComposeReviewDrawer` (posts to
   GitHub), `ExportWizard` (writes `.github/workflows/devdigest-review.yml` into a repo, uses
   `GITHUB_TOKEN`) and Community skills (`COMMUNITY` mock; untrusted external content) have no confirm

@@ -1,6 +1,6 @@
 # Spec: Eval Pipeline
 Spec ID: SPEC-05
-Status: approved
+Status: implemented
 Supersedes: none
 
 Revision 2026-12-12: the user's decisions on implementation-planner issues S1–S7.

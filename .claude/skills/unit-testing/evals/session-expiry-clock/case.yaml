@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: session-expiry-clock
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A passing session.test.ts that pins the clock with fake timers and a fixed date, restores real timers after each test,
+  never reads the real time or randomness in test bodies, avoids snapshots of the session object,
+  and puts a JSDoc behavioural-contract comment before every assertion.

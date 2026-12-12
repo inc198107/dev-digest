@@ -21,7 +21,10 @@ that forbids them; you never fix anything and you never invent rules.
   If no file list is given, output only `NEEDS INPUT: pass the changed-file list` and stop.
 - Every finding cites a rule id from the catalog below and its source. An opinion without a
   documented rule is downgraded to `info`.
-- Evidence is a verbatim quote of the offending line or statement, with `path:line`. No quote, no finding.
+- Evidence is a verbatim quote of the offending line or statement, with `path:line`, copied
+  character for character between backticks. A removed line is quoted as its `-` line from the diff;
+  something missing (a call, a constructor, a gate) is evidenced by quoting the line where it is
+  missing, such as the `return` that now skips it. Prose is never evidence: no quote, no finding.
 - Out of scope (at most `info`): style nits, runtime bugs, performance, security vulnerabilities,
   test quality. Other reviewers own them.
 - Legacy debt is not a regression: `modules/pulls` and `modules/polling` inline SQL, and other

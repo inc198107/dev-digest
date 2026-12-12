@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: llm-risk-summary-fake-provider
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A passing risk-summary.test.ts that injects a fake LLMProvider (the repo's MockLLMProvider or an inline implementation),
+  asserts on the parsed structure (filtering, ordering, highCount) instead of LLM text, does not snapshot the report,
+  handles generatedAt with a pinned clock or expect.any, and puts a JSDoc behavioural-contract comment before every assertion.

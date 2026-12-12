@@ -185,7 +185,9 @@
     "select": "Select run started {time}, v{version}",
     "open": "Open run started {time}",
     "compare": "Compare",
-    "empty": "No eval runs yet"
+    "empty": "No eval runs yet",
+    "reviewedValue": "Reviewed {value}",
+    "actions": "Actions"
   },
   "compare": {
     "title": "Compare runs",
@@ -213,7 +215,10 @@
     "noComparable": "No case was scored in both runs",
     "statusChange": "{old} → {new}",
     "loading": "Loading comparison…",
-    "loadError": "Could not load the comparison"
+    "loadError": "Could not load the comparison",
+    "metric": "Metric",
+    "subtitle": "v{old} → v{new}",
+    "unchangedLines": "{count, plural, one {# unchanged line} other {# unchanged lines}}"
   },
   "dashboard": {
     "title": "Eval Dashboard",

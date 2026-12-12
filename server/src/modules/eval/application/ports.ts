@@ -229,6 +229,18 @@ export type EvalLlmFactory = (provider: Provider) => Promise<LLMProvider>;
 /** Parses diff text (implemented by the container). */
 export type EvalDiffParser = (text: string) => UnifiedDiff;
 
+/** In-memory cancel flags of the runs executing in this process (plan D3, AC-75). */
+export interface EvalCancelRegistry {
+  request(runId: string): void;
+  isRequested(runId: string): boolean;
+  clear(runId: string): void;
+}
+
+/** Executes a stored run; the use case hands it to `background`. */
+export interface EvalRunExecution {
+  execute(runId: string): Promise<void>;
+}
+
 /** Current time, injected. */
 export type Clock = () => Date;
 

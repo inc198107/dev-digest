@@ -102,6 +102,43 @@ describe('ci workflow check (AC-26)', () => {
     }
   });
 
+  it("AC-26e flags a run value that is an alias of an anchored github.event expression", () => {
+    const anchored = edit("          PR_NUMBER: ${{ github.event.pull_request.number }}", "          PR_NUMBER: ${{ github.event.pull_request.number }}\n          TITLE: &title \"${{ github.event.pull_request.title }}\"");
+    const text = anchored.replace(/        run: \|\n(?:          .*\n)+/, "        run: *title\n");
+    expect(text).toContain("run: *title");
+    /** The alias is followed, so the hidden expression is reported once. */
+    expect(checkWorkflow(text, "github_review").filter((v) => v.rule === "untrusted_interpolation")).toHaveLength(1);
+  });
+
+  it("AC-26e leaves a run alias of a clean string alone", () => {
+    const anchored = edit("          PR_NUMBER: ${{ github.event.pull_request.number }}", "          PR_NUMBER: ${{ github.event.pull_request.number }}\n          CMD: &cmd node .devdigest/runner/index.js");
+    const text = anchored.replace(/        run: \|\n(?:          .*\n)+/, "        run: *cmd\n");
+    /** A harmless alias is not a violation. */
+    expect(checkWorkflow(text, "github_review").filter((v) => v.rule === "untrusted_interpolation")).toEqual([]);
+  });
+
+  it("AC-26b flags job-level permissions that differ from the expected pair", () => {
+    const text = edit("    if: github.event.pull_request.head.repo.full_name == github.repository\n", "    if: github.event.pull_request.head.repo.full_name == github.repository\n    permissions: write-all\n");
+    const found = checkWorkflow(text, "github_review").filter((v) => v.rule === "permissions");
+    /** The job block is reported on its own line, not hidden behind the top-level block. */
+    expect(found).toHaveLength(1);
+    expect(found[0]?.message).toMatch(/Job-level/);
+    expect(found[0]?.line).toBe(text.split("\n").findIndex((l) => l.includes("permissions: write-all")) + 1);
+  });
+
+  it("AC-26b flags a job-level permissions alias that points to a wider map", () => {
+    const text = edit("    if: github.event.pull_request.head.repo.full_name == github.repository\n", "    if: github.event.pull_request.head.repo.full_name == github.repository\n    permissions: *wide\n").replace("          PR_NUMBER: ${{ github.event.pull_request.number }}", "          PR_NUMBER: ${{ github.event.pull_request.number }}");
+    const anchored = text.replace("permissions:\n  contents: read\n  pull-requests: write\n", "permissions:\n  contents: read\n  pull-requests: write\nx-wide: &wide\n  contents: write\n");
+    /** An alias to a different map is a violation as well. */
+    expect(checkWorkflow(anchored, "github_review").filter((v) => v.rule === "permissions").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("AC-26b accepts a job-level permissions block equal to the expected pair", () => {
+    const text = edit("    if: github.event.pull_request.head.repo.full_name == github.repository\n", "    if: github.event.pull_request.head.repo.full_name == github.repository\n    permissions:\n      contents: read\n      pull-requests: write\n");
+    /** The exact pair adds no violation. */
+    expect(checkWorkflow(text, "github_review").filter((v) => v.rule === "permissions")).toEqual([]);
+  });
+
   it('AC-26e allows github.event in env values', () => {
     /** The generated PR_NUMBER env value is not a violation. */
     expect(BASE).toContain('PR_NUMBER: ${{ github.event.pull_request.number }}');

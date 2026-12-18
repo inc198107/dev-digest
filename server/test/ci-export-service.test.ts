@@ -400,3 +400,26 @@ describe('CiExportService.zip', () => {
     expect(e.statusCode).toBe(422);
   });
 });
+
+describe('CiExportService dot-segment repositories', () => {
+  const BAD = ['../..', 'acme/..', './api'];
+
+  it('rejects an owner/name with a . or .. segment before any GitHub call (repoCheck, preview, install, zip)', async () => {
+    for (const repo of BAD) {
+      const w = world();
+      const input = { ...INPUT, repo };
+      const errors = [
+        await rejection(w.svc.repoCheck(WS, { repo, agent_id: 'a1' })),
+        await rejection(w.svc.preview(WS, 'a1', input)),
+        await rejection(w.svc.install(WS, 'a1', input)),
+        await rejection(w.svc.zip(WS, 'a1', input)),
+      ];
+      for (const e of errors) {
+        /** Each entry point answers 422 with the repo_invalid reason. */
+        expect(e.details).toEqual({ reason: 'repo_invalid' });
+      }
+      /** The name never reaches the GitHub adapter. */
+      expect(w.calls.all).toHaveLength(0);
+    }
+  });
+});

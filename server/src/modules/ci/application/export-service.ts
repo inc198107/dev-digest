@@ -18,6 +18,7 @@ import {
 } from '../constants.js';
 import { buildExportFiles, toExportedVersion, toPreviewFile } from '../domain/bundle.js';
 import type { ExportBundle, ExportOptions } from '../domain/bundle.js';
+import { hasDotSegment } from '../domain/repo-name.js';
 import { checkWorkflow } from '../domain/workflow-check.js';
 import type {
   CiAgentConfig,
@@ -108,6 +109,7 @@ export class CiExportService {
    */
   async repoCheck(ws: string, input: { repo: string; agent_id: string }): Promise<CiRepoCheck> {
     await this.agentOrThrow(ws, input.agent_id);
+    this.assertSafeRepo(input.repo);
     const github = await this.deps.github();
     const repo = await github.getRepo(input.repo);
     const existing = await this.deps.store.installationByRepoId(ws, repo.github_repo_id);
@@ -391,7 +393,19 @@ export class CiExportService {
     if (input.target !== 'gha') {
       throw new ValidationError('Only GitHub Actions is supported', { reason: 'target_not_supported' });
     }
+    this.assertSafeRepo(input.repo);
     return agent;
+  }
+
+  /**
+   * Rejects an `owner/name` with a `.` or `..` segment before it reaches GitHub (the shared contract allows it).
+   *
+   * @param repo The `owner/name` text.
+   */
+  private assertSafeRepo(repo: string): void {
+    if (hasDotSegment(repo)) {
+      throw new ValidationError('The repository name must not contain . or .. segments', { reason: 'repo_invalid' });
+    }
   }
 
   /**

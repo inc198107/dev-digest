@@ -1,4 +1,4 @@
-import { LineCounter, isMap, isPair, isScalar, isSeq, parseDocument } from 'yaml';
+import { LineCounter, isAlias, isMap, isPair, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Document, Node, Pair } from 'yaml';
 import type { CiPostAs, CiWorkflowViolation } from '@devdigest/shared';
 
@@ -95,6 +95,33 @@ function hasForkGuard(condition: string): boolean {
     const right = normalizeOperand(sides[1] ?? '');
     return FORK_GUARDS.some(([a, b]) => (left === a && right === b) || (left === b && right === a));
   });
+}
+
+/**
+ * Follows a YAML alias to the node it names; any other node is returned as it is.
+ *
+ * @param node The node, possibly an alias.
+ * @param doc The document that owns the anchors.
+ * @returns The target node, or undefined for an alias with no anchor.
+ */
+function deref(node: unknown, doc: Document): unknown {
+  return isAlias(node) ? node.resolve(doc) : node;
+}
+
+/**
+ * Tells whether a `permissions` value is exactly the expected pair (an alias is followed).
+ *
+ * @param value The `permissions` value node.
+ * @param doc The document that owns the anchors.
+ * @param expected The expected permission pair.
+ * @returns True for a map with exactly the expected keys and values.
+ */
+function permissionsMatch(value: unknown, doc: Document, expected: Record<string, string>): boolean {
+  const target = deref(value, doc);
+  if (!isMap(target)) return false;
+  const plain = target.toJSON() as Record<string, unknown>;
+  const keys = Object.keys(plain);
+  return keys.length === 2 && keys.every((k) => expected[k] === plain[k]);
 }
 
 /**
@@ -214,14 +241,7 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
 
   const expected = { contents: 'read', 'pull-requests': postAs === 'none' ? 'read' : 'write' };
   const permissions = isMap(root) ? root.items.find((p) => isScalar(p.key) && p.key.value === 'permissions') : undefined;
-  const permissionsOk = (() => {
-    if (!permissions) return false;
-    const value = permissions.value;
-    if (!isMap(value)) return false;
-    const plain = value.toJSON() as Record<string, unknown>;
-    const keys = Object.keys(plain);
-    return keys.length === 2 && keys.every((k) => (expected as Record<string, string>)[k] === plain[k]);
-  })();
+  const permissionsOk = permissions ? permissionsMatch(permissions.value, doc, expected) : false;
   if (!permissionsOk) {
     out.push({
       rule: 'permissions',
@@ -251,8 +271,9 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
 
   walkPairs(root, (pair) => {
     if (!(isScalar(pair.key) && pair.key.value === 'run')) return;
-    if (!isScalar(pair.value) || typeof pair.value.value !== 'string') return;
-    if (expressionsOf(pair.value.value).some((e) => UNTRUSTED_REF.test(e))) {
+    const runValue = deref(pair.value, doc);
+    if (!isScalar(runValue) || typeof runValue.value !== 'string') return;
+    if (expressionsOf(runValue.value).some((e) => UNTRUSTED_REF.test(e))) {
       out.push({ rule: 'untrusted_interpolation', line: lineOf(pair.value), message: 'A run value interpolates github.event or github.head_ref' });
     }
   });
@@ -265,6 +286,14 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
       if (!isPair(job)) continue;
       jobCount += 1;
       const body = job.value;
+      const jobPermissions = isMap(body) ? body.items.find((p) => isScalar(p.key) && p.key.value === 'permissions') : undefined;
+      if (jobPermissions && !permissionsMatch(jobPermissions.value, doc, expected)) {
+        out.push({
+          rule: 'permissions',
+          line: lineOf(jobPermissions.key),
+          message: `Job-level permissions must be exactly contents: read and pull-requests: ${expected['pull-requests']}`,
+        });
+      }
       const cond = isMap(body) ? body.items.find((p) => isScalar(p.key) && p.key.value === 'if') : undefined;
       const text2 = cond && isScalar(cond.value) ? String(cond.value.value ?? '') : '';
       if (!hasForkGuard(text2)) {

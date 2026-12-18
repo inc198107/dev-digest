@@ -6,7 +6,7 @@ import { RunnerError } from './errors.js';
  * GitHub-Actions-injected env vars + the standard `pull_request` event
  * payload — "the CI context" the runner assembles the diff + PR body/title
  * from (T8 action). `GITHUB_REPOSITORY` and `PR_NUMBER` are explicit env vars
- * the generated workflow sets (`server/src/modules/ci/workflow.ts`);
+ * the generated workflow sets (`server/src/modules/ci/domain/workflow.ts`);
  * `GITHUB_EVENT_PATH` is a default GitHub Actions runtime var (always present)
  * pointing at the JSON payload for the triggering event, which carries the
  * (untrusted, author-controlled) PR title/body and the fork flag.
@@ -32,16 +32,24 @@ export interface PrContext {
   isFork: boolean;
 }
 
-interface PullRequestEventPayload {
+/** The subset of the `pull_request` event payload the runner reads. */
+export interface PullRequestEventPayload {
   pull_request?: {
     number?: number;
     title?: string;
     body?: string | null;
-    head?: { repo?: { fork?: boolean } | null };
+    head?: { sha?: string; repo?: { fork?: boolean } | null };
   };
 }
 
-function readEventPayload(
+/**
+ * Read and parse the event payload once; callers share the result.
+ *
+ * @param eventPath - value of `GITHUB_EVENT_PATH`.
+ * @param readFile - injectable file reader.
+ * @returns the parsed payload, or null when missing or unreadable.
+ */
+export function readEventPayload(
   eventPath: string | undefined,
   readFile: typeof readFileSync,
 ): PullRequestEventPayload | null {
@@ -59,10 +67,18 @@ function readEventPayload(
   }
 }
 
-/** Resolve the PR context from env + (best-effort) event payload. */
+/**
+ * Resolve the PR context from env + (best-effort) event payload.
+ *
+ * @param env - the CI environment.
+ * @param readFile - injectable file reader.
+ * @param preloadedEvent - payload already read by the caller (skips a second read); undefined reads it here.
+ * @returns the PR context.
+ */
 export function resolvePrContext(
   env: CiEnv,
   readFile: typeof readFileSync = readFileSync,
+  preloadedEvent?: PullRequestEventPayload | null,
 ): PrContext {
   const repository = env.GITHUB_REPOSITORY;
   if (!repository || !repository.includes('/')) {
@@ -72,7 +88,8 @@ export function resolvePrContext(
   }
   const [owner, repo] = repository.split('/', 2) as [string, string];
 
-  const event = readEventPayload(env.GITHUB_EVENT_PATH, readFile);
+  const event =
+    preloadedEvent !== undefined ? preloadedEvent : readEventPayload(env.GITHUB_EVENT_PATH, readFile);
   const pr = event?.pull_request;
 
   const prNumberRaw = env.PR_NUMBER ?? (pr?.number != null ? String(pr.number) : undefined);

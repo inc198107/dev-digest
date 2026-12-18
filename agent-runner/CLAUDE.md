@@ -13,7 +13,7 @@ agent-runner/
 ├── src/
 │   ├── index.ts        # CLI entry: load manifest → assemble prompt → review → post → exit code
 │   └── ...              # helpers (manifest loading, GitHub posting, artifact writing)
-├── dist/index.js        # ncc-bundled output — the file actually shipped to target repos
+├── dist/                # ncc output shipped to target repos: index.js + one <n>.index.js chunk + package.json
 ├── package.json          # scripts: typecheck, build (ncc), test
 ├── tsconfig.json         # mirrors server/tsconfig.json's path aliases
 └── vitest.config.ts      # hermetic tests, LLM stubbed
@@ -31,6 +31,23 @@ agent-runner/
 4. Posts the result to the PR (`github_review` | `pr_comment` | `none`) using a CI-injected GitHub
    token, writes `devdigest-result.json` (`CiResultArtifact`), and exits non-zero iff the
    deterministic gate triggered `REQUEST_CHANGES`.
+
+## Build Output and Env Contract
+
+- `pnpm build` produces `dist/index.js`, one chunk `<n>.index.js` and `dist/package.json`
+  (`{"type":"module"}`). Every file in `dist/` is exported into `.devdigest/runner/`; shipping only
+  `index.js` breaks the run.
+- Env read from CI: `OPENROUTER_API_KEY`, `GITHUB_TOKEN`, `PR_NUMBER`, `DEVDIGEST_POST_AS`
+  (`github_review` | `pr_comment` | `none`; an unknown value falls back to `github_review`), plus the standard
+  `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_ID`, `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT`, `GITHUB_EVENT_PATH`.
+- Provenance (`src/provenance.ts`) is resolved first in `runCi`: repo id, run id and attempt are strict positive
+  integers from env, the head sha is exactly 40 hex from the event payload. Anything missing or malformed
+  fails the run before the manifest, diff, LLM, file write or post, and the error names the variable
+  without its value.
+- Secret canary (`src/redact.ts`): the values of `OPENROUTER_API_KEY` and `GITHUB_TOKEN` are replaced with
+  `***` in the review and comment bodies, in the string fields of `devdigest-result.json`, in the failure
+  message and in everything written to stdout/stderr. New log lines must go through the redactor.
+- The artifact `verdict` is the deterministic review event (`APPROVE` with no blockers), not the model's verdict.
 
 ## Why This Package Intentionally Breaks the `SecretsProvider` Rule
 
@@ -84,7 +101,7 @@ here.
 
 - **Modifying the review pipeline this package calls into** → `reviewer-core/docs/pipeline.md`
 - **Changing what gets embedded in the exported PR / workflow generation** →
-  `server/src/modules/ci/` (owned by the server `ci` module, not this package)
+  `server/src/modules/ci/domain/` (owned by the server `ci` module, not this package)
 - **Hit unexpected behavior (ncc bundling, path-alias resolution)** → `agent-runner/insights/gotchas.md`
 
 ## Session Context

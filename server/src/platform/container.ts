@@ -102,6 +102,12 @@ import { ReviewRunControl } from '../modules/reviews/application/run-control.js'
 import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { SingleAttemptLlm, createSingleAttemptLlm } from '../adapters/llm/single-attempt.js';
 import { createPromptLog, type PromptLog } from './prompt-log.js';
+import { createCiGitHub } from '../adapters/github/ci-actions.js';
+import type { CiPorts } from '../modules/ci/application/ports.js';
+import { DrizzleCiStore } from '../modules/ci/infrastructure/repository.js';
+import { DrizzleCiUnitOfWork } from '../modules/ci/infrastructure/unit-of-work.js';
+import { FsRunnerBundleReader } from '../modules/ci/infrastructure/runner-bundle.js';
+import { FflateZipWriter } from '../modules/ci/infrastructure/zip-writer.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -194,6 +200,7 @@ export class Container {
   private _evalUow?: EvalUnitOfWork;
   private _evalSkillSource?: EvalSkillSource;
   private _evalRunsService?: EvalRunsService;
+  private _ciPorts?: CiPorts;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -810,6 +817,52 @@ export class Container {
       }
     }, estimateCost);
     return this._priceBook;
+  }
+
+  /**
+   * Ports of the export-to-CI module: the Drizzle store and unit of work, narrow views over the
+   * agents and skills facades, the runner bundle reader, the GitHub adapter factory (it reads the
+   * token from SecretsProvider on every build), the zip reader and writer, and the clock.
+   * @returns The lazily built, cached CI ports.
+   */
+  get ciPorts(): CiPorts {
+    return (this._ciPorts ??= {
+      store: new DrizzleCiStore(this.db),
+      uow: new DrizzleCiUnitOfWork(this.db),
+      agents: {
+        get: async (workspaceId, agentId) => {
+          const a = await this.agentsRepo.get(workspaceId, agentId);
+          if (!a) return undefined;
+          return {
+            id: a.id,
+            name: a.name,
+            enabled: a.enabled,
+            provider: a.provider,
+            model: a.model,
+            systemPrompt: a.system_prompt,
+            strategy: a.strategy,
+            ciFailOn: a.ci_fail_on,
+            version: a.version,
+          };
+        },
+        namesOf: async (workspaceId, agentIds) => {
+          const wanted = new Set(agentIds);
+          const rows = await this.agentsRepo.list(workspaceId);
+          return new Map(rows.filter((a) => wanted.has(a.id)).map((a) => [a.id, a.name]));
+        },
+      },
+      skills: {
+        forAgent: async (workspaceId, agentId) => {
+          const blocks = await this.skillsForAgent.forAgent(workspaceId, agentId);
+          return blocks.map((b) => ({ name: b.name, version: b.version, text: b.text }));
+        },
+      },
+      runner: new FsRunnerBundleReader(this.config.ciRunnerDistDir),
+      github: () => createCiGitHub({ token: () => this.secrets.get('GITHUB_TOKEN') }),
+      artifacts: new FflateZipReader(),
+      zip: new FflateZipWriter(),
+      now: () => new Date(),
+    });
   }
 
   async github(): Promise<GitHubClient> {

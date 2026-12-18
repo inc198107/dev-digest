@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import { CI_ACTION_PINS, CI_WORKFLOW_TEMPLATE_VERSION } from '../src/modules/ci/constants.js';
+import { checkWorkflow } from '../src/modules/ci/domain/workflow-check.js';
+import { generateWorkflow } from '../src/modules/ci/domain/workflow.js';
+
+const BASE = generateWorkflow({
+  agentSlug: 'a',
+  postAs: 'github_review',
+  triggers: ['opened', 'synchronize'],
+  templateVersion: CI_WORKFLOW_TEMPLATE_VERSION,
+  pins: CI_ACTION_PINS,
+});
+
+/**
+ * Replaces one exact substring of the generated workflow.
+ *
+ * @param from The text to find.
+ * @param to The replacement.
+ * @returns The edited workflow.
+ */
+function edit(from: string, to: string): string {
+  if (!BASE.includes(from)) throw new Error(`fixture text missing: ${from}`);
+  return BASE.replace(from, to);
+}
+
+/**
+ * Finds the 1-based line of a text in the generated workflow.
+ *
+ * @param needle The text to find.
+ * @returns The line number.
+ */
+function lineOfBase(needle: string): number {
+  return BASE.split('\n').findIndex((l) => l.includes(needle)) + 1;
+}
+
+describe('ci workflow check (AC-26)', () => {
+  it('AC-26 reports nothing for the generated workflow', () => {
+    /** A clean workflow has no violations. */
+    expect(checkWorkflow(BASE, 'github_review')).toEqual([]);
+  });
+
+  it('AC-26a flags a pull_request_target trigger with its line', () => {
+    const text = edit('  pull_request:\n    types: [opened, synchronize]', '  pull_request_target:\n    types: [opened, synchronize]');
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target');
+    /** One violation on the key line. */
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBe(lineOfBase('  pull_request:'));
+  });
+
+  it('AC-26a flags pull_request_target in string and list forms', () => {
+    const asString = edit('on:\n  pull_request:\n    types: [opened, synchronize]', 'on: pull_request_target');
+    const asList = edit('on:\n  pull_request:\n    types: [opened, synchronize]', 'on: [push, pull_request_target]');
+    /** Both forms are caught. */
+    expect(checkWorkflow(asString, 'github_review').some((v) => v.rule === 'pull_request_target')).toBe(true);
+    expect(checkWorkflow(asList, 'github_review').some((v) => v.rule === 'pull_request_target')).toBe(true);
+  });
+
+  it('AC-26b flags permissions that are not exactly the expected pair', () => {
+    const wide = edit('  pull-requests: write', '  pull-requests: write\n  issues: write');
+    const wrong = checkWorkflow(BASE, 'none').filter((v) => v.rule === 'permissions');
+    /** An extra key and a posting-mode mismatch are both violations, with the block line. */
+    const extra = checkWorkflow(wide, 'github_review').filter((v) => v.rule === 'permissions');
+    expect(extra).toHaveLength(1);
+    expect(extra[0]?.line).toBe(lineOfBase('permissions:'));
+    expect(wrong).toHaveLength(1);
+  });
+
+  it('AC-26b flags a missing permissions block with a null line', () => {
+    const text = edit('permissions:\n  contents: read\n  pull-requests: write\n\n', '');
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'permissions');
+    /** No block is a violation without a line. */
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBeNull();
+  });
+
+  it('AC-26c flags an action not pinned to a full sha', () => {
+    const text = edit(`actions/checkout@${CI_ACTION_PINS[0]?.sha}`, 'actions/checkout@v4');
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'unpinned_action');
+    /** One violation on the uses line. */
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBe(lineOfBase('actions/checkout@'));
+  });
+
+  it('AC-26d flags a foreign secret in dot and bracket forms and a bare secrets context', () => {
+    const dot = edit('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', 'GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n          X: ${{ secrets.AWS_KEY }}');
+    const bracket = edit('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', "GITHUB_TOKEN: ${{ secrets['AWS_KEY'] }}");
+    const bare = edit('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', 'GITHUB_TOKEN: ${{ toJSON(secrets) }}');
+    /** Every form is one violation. */
+    for (const text of [dot, bracket, bare]) {
+      expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'foreign_secret')).toHaveLength(1);
+    }
+    expect(checkWorkflow(dot, 'github_review').find((v) => v.rule === 'foreign_secret')?.line).toBe(lineOfBase('GITHUB_TOKEN: ${{') + 1);
+  });
+
+  it('AC-26e flags github.event and github.head_ref inside a run value', () => {
+    const event = edit('            node .devdigest/runner/index.js', '            echo "${{ github.event.pull_request.title }}"');
+    const spaced = edit('            node .devdigest/runner/index.js', "            echo ${{ github [ 'head_ref' ] }}");
+    const headRef = edit('            node .devdigest/runner/index.js', '            echo ${{ github.head_ref }}');
+    /** Dot, bracket and head_ref forms are each flagged once. */
+    for (const text of [event, spaced, headRef]) {
+      expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toHaveLength(1);
+    }
+  });
+
+  it('AC-26e allows github.event in env values', () => {
+    /** The generated PR_NUMBER env value is not a violation. */
+    expect(BASE).toContain('PR_NUMBER: ${{ github.event.pull_request.number }}');
+    expect(checkWorkflow(BASE, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toEqual([]);
+  });
+
+  it('AC-26f flags a missing fork guard on the job line', () => {
+    const text = edit('    if: github.event.pull_request.head.repo.full_name == github.repository\n', '');
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard');
+    /** One violation on the job id. */
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBe(lineOfBase('devdigest-review:'));
+  });
+
+  it('AC-26f accepts the accepted guard forms in any operand order with the wrapper', () => {
+    const forms = [
+      '${{ github.repository == github.event.pull_request.head.repo.full_name }}',
+      'github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id',
+      '${{ github.event.pull_request.base.repo.id == github.event.pull_request.head.repo.id }}',
+      "github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'bot'",
+    ];
+    /** None of them is a violation. */
+    for (const form of forms) {
+      const text = edit('if: github.event.pull_request.head.repo.full_name == github.repository', `if: ${form}`);
+      expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard'), form).toEqual([]);
+    }
+  });
+
+  it('AC-26f rejects a guard that an or-branch defeats', () => {
+    const text = edit(
+      'if: github.event.pull_request.head.repo.full_name == github.repository',
+      'if: github.event.pull_request.head.repo.full_name == github.repository || true',
+    );
+    /** An || can skip the guard. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard')).toHaveLength(1);
+  });
+
+  it('D14 unreadable YAML reports permissions and fork_guard with the parser message and still scans raw text', () => {
+    const text = 'on: pull_request_target\nx: [\n  secrets: ${{ secrets.AWS }}\n';
+    const found = checkWorkflow(text, 'github_review');
+    const rules = found.map((v) => v.rule);
+    /** The two structural rules fire, plus the raw-text rules. */
+    expect(rules).toContain('permissions');
+    expect(rules).toContain('fork_guard');
+    expect(rules).toContain('pull_request_target');
+    expect(rules).toContain('foreign_secret');
+    expect(found.find((v) => v.rule === 'permissions')?.message).toMatch(/not valid YAML/);
+  });
+
+  it('D14 flags an interpolation in a run block of unreadable YAML', () => {
+    const text = 'jobs:\n  a:\n    steps:\n      - run: |\n          echo ${{ github.head_ref }}\n   bad: [\n';
+    /** The raw scan finds it inside the block scalar. */
+    expect(checkWorkflow(text, 'github_review').some((v) => v.rule === 'untrusted_interpolation')).toBe(true);
+  });
+});

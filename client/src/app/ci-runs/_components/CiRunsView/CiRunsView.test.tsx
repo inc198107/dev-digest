@@ -153,6 +153,7 @@ afterEach(() => {
 describe("CiRunsView", () => {
   it("refreshes once on open, shows Last refreshed, locks Refresh while running and never polls (AC-75, AC-77, AC-78, AC-101, AC-102)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-12-05T12:00:00Z"));
     try {
       let release: (r: Response) => void = () => {};
       refreshHandler = () => new Promise<Response>((res) => (release = res));
@@ -167,8 +168,8 @@ describe("CiRunsView", () => {
 
       /** Refresh must become enabled again once the refresh request completes */
       expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
-      /** After a refresh the view must show a relative Last refreshed label */
-      expect(screen.getByText(/^Last refreshed \d+ days? ago$/)).toBeInTheDocument();
+      /** After a refresh the view must show the exact age of the refresh, two hours after the fixed refreshed_at */
+      expect(screen.getByText("Last refreshed 2 hours ago")).toBeInTheDocument();
       /** Opening the view must trigger exactly one refresh POST */
       expect(refreshPosts()).toBe(1);
 

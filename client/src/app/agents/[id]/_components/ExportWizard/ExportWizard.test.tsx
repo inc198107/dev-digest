@@ -64,11 +64,14 @@ describe("ExportWizard", () => {
     /** the modal is titled, names the agent and lists four steps with the first current (AC-6) */
     expect(within(dialog).getByText("Run Security Reviewer automatically on pull requests")).toBeInTheDocument();
     const steps = within(dialog).getAllByRole("listitem").filter((li) => !li.hasAttribute("aria-hidden"));
+    /** the four steps are listed in order */
     expect(steps.map((li) => li.textContent)).toEqual(["1Target", "2Preview", "3Configure", "4Install"]);
+    /** the first step is marked as current */
     expect(steps[0]).toHaveAttribute("aria-current", "step");
     /** GitHub Actions is the only target and the repository field is empty (AC-3, AC-7, AC-8) */
     expect(within(dialog).getByText("GitHub Actions")).toBeInTheDocument();
     const field = within(dialog).getByRole("textbox", { name: "Target repository" });
+    /** the repository field starts empty */
     expect(field).toHaveValue("");
     /** focus lands on the first control of the step (AC-148) */
     expect(field).toHaveFocus();
@@ -91,6 +94,7 @@ describe("ExportWizard", () => {
     const next = screen.getByRole("button", { name: "Continue" });
     /** an empty field blocks Continue with an accessible reason (AC-16, AC-151) */
     expect(next).toHaveAttribute("aria-disabled", "true");
+    /** the blocked Continue is described by the reason */
     expect(next).toHaveAccessibleDescription("Fix the repository problems above to continue");
 
     await user.type(screen.getByRole("textbox", { name: "Target repository" }), "acme/gone{Enter}");
@@ -130,6 +134,7 @@ describe("ExportWizard", () => {
     /** closing with edits shows a confirmation instead of closing (AC-149) */
     expect(onClosed).not.toHaveBeenCalled();
     await user.click(within(discard).getByRole("button", { name: "Keep editing" }));
+    /** keeping the edits dismisses the discard confirmation */
     expect(screen.queryByRole("dialog", { name: "Discard your workflow edits?" })).not.toBeInTheDocument();
 
     await user.keyboard("{Escape}");

@@ -46,8 +46,11 @@ describe("PreviewStep", () => {
     expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(FILES.map((f) => f.path));
     /** the workflow is selected and editable when the step opens (AC-19) */
     expect(screen.getByRole("button", { name: FILES[1]!.path })).toHaveAttribute("aria-pressed", "true");
+    /** the generated workflow is loaded into the editor */
     expect(screen.getByRole("textbox", { name: "Workflow editor" })).toHaveValue("name: generated");
+    /** non-workflow files are labelled read-only */
     expect(within(list).getAllByText("read-only")).toHaveLength(2);
+    /** the workflow file is labelled editable */
     expect(within(list).getByText("editable")).toBeInTheDocument();
     /** runner files show size and SHA-256 and no content (AC-23) */
     expect(screen.getByText("2.0 KB · SHA-256 deadbeef")).toBeInTheDocument();
@@ -57,8 +60,10 @@ describe("PreviewStep", () => {
     await user.click(screen.getByRole("button", { name: FILES[0]!.path }));
     /** another file is shown read-only, never editable (AC-25) */
     expect(screen.getByLabelText(FILES[0]!.path).tagName).toBe("PRE");
+    /** a read-only file offers no textbox */
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: FILES[2]!.path }));
+    /** runner file contents are never shown */
     expect(screen.queryByLabelText(FILES[2]!.path)).not.toBeInTheDocument();
   });
 
@@ -88,19 +93,23 @@ describe("PreviewStep", () => {
     const editor = await screen.findByRole("textbox", { name: "Workflow editor" });
     /** problems appear under the editor as "Line N: …" (AC-27) */
     expect(await screen.findByText("Line 3: pull_request_target is not allowed")).toBeInTheDocument();
+    /** without edits there is nothing to diff */
     expect(screen.queryByRole("button", { name: "Show changes" })).not.toBeInTheDocument();
 
     await user.type(editor, " edited");
+    /** typing updates the editor value */
     expect(editor).toHaveValue("name: generated edited");
     await user.click(screen.getByRole("button", { name: "Show changes" }));
     /** the diff marks removed and added lines with text (AC-30) */
     expect(screen.getByText("- removed")).toBeInTheDocument();
+    /** added lines are marked with a plus in text */
     expect(screen.getByText("+ added")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Hide changes" }));
 
     await user.click(screen.getByRole("button", { name: "Reset to generated" }));
     /** reset brings back the generated workflow and hides the diff controls (AC-29) */
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Workflow editor" })).toHaveValue("name: generated"));
+    /** after reset the diff controls are gone */
     expect(screen.queryByRole("button", { name: /changes/ })).not.toBeInTheDocument();
   });
 
@@ -116,6 +125,7 @@ describe("PreviewStep", () => {
     await user.paste("x".repeat(20001));
     /** the message sits under the editor and is linked to it (AC-163) */
     expect(await screen.findByText("The workflow is longer than 20,000 characters")).toBeInTheDocument();
+    /** the length warning is the accessible description of the editor */
     expect(editor).toHaveAccessibleDescription("The workflow is longer than 20,000 characters");
   });
 });

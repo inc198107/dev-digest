@@ -57,23 +57,36 @@ describe("CiRunDrawer", () => {
 
     /** Behavioural contract: portaled dialog with all run fields; HTML in titles stays text; unsafe job URL is not linked. */
     const dialog = screen.getByRole("dialog");
+    /** The dialog must be portaled directly under the document body */
     expect(dialog.parentElement?.parentElement).toBe(document.body);
     const d = within(dialog);
+    /** The agent name and version must be shown */
     expect(d.getByText("Security Reviewer v3")).toBeInTheDocument();
+    /** The model must be shown */
     expect(d.getByText("some/model")).toBeInTheDocument();
+    /** The runner digest must be shown */
     expect(d.getByText("sha256:abc")).toBeInTheDocument();
+    /** The skill versions must be shown */
     expect(d.getByText("sec v2")).toBeInTheDocument();
+    /** HTML in the PR title must be rendered as plain text */
     expect(d.getByText("<img src=x onerror=alert(1)> Fix retries", { exact: false })).toBeInTheDocument();
-    expect(dialog.querySelector("img")).toBeNull();
+    /** HTML in the PR title must never become a real element */
+    expect(d.queryByRole("img")).toBeNull();
+    /** The verification reason must be shown */
     expect(d.getByText("Head commit does not match the run")).toBeInTheDocument();
+    /** The verification state must be shown as a value */
     expect(d.getByText("Unverified", { selector: "dd" })).toBeInTheDocument();
+    /** The cost must be shown in dollars with three decimals */
     expect(d.getByText("$0.500", { selector: "dd" })).toBeInTheDocument();
     /** tokens have their own row */
     expect(d.getByText("Tokens", { selector: "dt" })).toBeInTheDocument();
+    /** Token counts must be shown as in and out */
     expect(d.getByText("100 in · 50 out", { selector: "dd" })).toBeInTheDocument();
+    /** An unsafe job URL must not be rendered as a link */
     expect(d.queryByRole("link", { name: "Open the job on GitHub" })).not.toBeInTheDocument();
 
     await user.keyboard("{Escape}");
+    /** Escape must close the drawer */
     expect(onClose).toHaveBeenCalled();
   });
 });

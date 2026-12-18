@@ -257,6 +257,7 @@ describe('ci routes', () => {
       const res = await call(a, method, url, body);
       /** Behavioral contract: a missing token is a 422 with the reason the client links from. */
       expect(res.statusCode).toBe(422);
+      /** the reason lets the client link to the token settings */
       expect(res.json().error.details.reason).toBe('github_token_missing');
     });
 
@@ -275,6 +276,7 @@ describe('ci routes', () => {
         const res = await call(a, 'POST', url, BODY);
         /** Behavioral contract: a disabled agent cannot be exported. */
         expect(res.statusCode).toBe(422);
+        /** the disabled-agent 422 carries agent_disabled */
         expect(res.json().error.details.reason).toBe('agent_disabled');
       }
     });
@@ -284,6 +286,7 @@ describe('ci routes', () => {
       const res = await call(a, 'POST', `/agents/${AGENT}/export-ci/preview`, BODY);
       /** Behavioral contract: only OpenRouter agents can run in CI. */
       expect(res.statusCode).toBe(422);
+      /** the unsupported-provider 422 carries provider_not_supported */
       expect(res.json().error.details.reason).toBe('provider_not_supported');
     });
   });
@@ -315,6 +318,7 @@ describe('ci routes', () => {
       const res = await call(a, 'POST', `/agents/${AGENT}/export-ci/preview`, { ...BODY, workflow: 'x'.repeat(20000) });
       /** Behavioral contract: the limit is inclusive; the text then fails the safety check, not the length one. */
       expect(res.statusCode).toBe(200);
+      /** the over-long text is checked for safety and found to have violations */
       expect(res.json().violations.length).toBeGreaterThan(0);
     });
   });
@@ -324,7 +328,9 @@ describe('ci routes', () => {
     const res = await call(a, 'POST', `/agents/${AGENT}/export-ci`, { ...BODY, workflow: 'name: x\non: push\n' });
     /** Behavioral contract: an unsafe edited workflow blocks install with its violations listed. */
     expect(res.statusCode).toBe(422);
+    /** the 422 carries the workflow_violations reason */
     expect(res.json().error.details.reason).toBe('workflow_violations');
+    /** the violations are listed in the details */
     expect(res.json().error.details.violations.length).toBeGreaterThan(0);
   });
 
@@ -349,6 +355,7 @@ describe('ci routes', () => {
     const res = await call(a, 'GET', `/ci/repo-check?repo=acme/api&agent_id=${AGENT}`);
     /** Behavioral contract: an unavailable GitHub is a 502 with the stable code. */
     expect(res.statusCode).toBe(502);
+    /** the error envelope uses the external_service_error code */
     expect(res.json().error.code).toBe('external_service_error');
   });
 
@@ -357,6 +364,7 @@ describe('ci routes', () => {
     const res = await call(a, 'GET', `/ci/repo-check?repo=acme/api&agent_id=${AGENT}`);
     /** Behavioral contract: the check reports the default branch and the visibility. */
     expect(res.statusCode).toBe(200);
+    /** the repo block reflects the real default branch and visibility */
     expect(res.json().repo).toMatchObject({ default_branch: 'trunk', private: true });
   });
 
@@ -366,13 +374,16 @@ describe('ci routes', () => {
     /** Behavioral contract: install answers 201 with the installation, files and pull request. */
     expect(res.statusCode).toBe(201);
     const json = res.json();
+    /** the installation belongs to the exported agent */
     expect(json.installation.agent_id).toBe(AGENT);
+    /** the response points at the opened pull request */
     expect(json.pr_url).toBe('https://github.com/acme/api/pull/9');
   });
 
   it('puts the skill block of the skills port into the preview skill file (AC-21)', async () => {
     const a = await build();
     const res = await call(a, 'POST', `/agents/${AGENT}/export-ci/preview`, BODY);
+    /** the preview answers 200 */
     expect(res.statusCode).toBe(200);
     const skill = (res.json().files as { path: string; contents?: string | null }[]).find((f) => f.path.startsWith('.devdigest/skills/'));
     /** Behavioral contract: the skill file equals the block the skills port returned. */
@@ -384,12 +395,16 @@ describe('ci routes', () => {
     const res = await a.inject({ method: 'POST', url: `/agents/${AGENT}/export-ci/zip`, payload: BODY });
     /** Behavioral contract: the zip is a download named after the agent. */
     expect(res.statusCode).toBe(200);
+    /** the zip is served with the zip content type */
     expect(res.headers['content-type']).toContain('application/zip');
+    /** the zip is a named attachment download */
     expect(res.headers['content-disposition']).toMatch(/^attachment; filename="devdigest-ci-[a-z0-9-]+\.zip"$/);
     const names = Object.keys(unzipSync(new Uint8Array(res.rawPayload)));
     /** Behavioral contract: the zip holds the workflow, the manifest and the runner. */
     expect(names).toContain('.github/workflows/devdigest-review.yml');
+    /** the zip holds the manifest of the agent */
     expect(names.some((n) => n.startsWith('.devdigest/agents/'))).toBe(true);
+    /** the zip holds the runner entry file */
     expect(names).toContain('.devdigest/runner/index.js');
   });
 
@@ -398,6 +413,7 @@ describe('ci routes', () => {
     const runs = await call(a, 'GET', '/ci/runs');
     /** Behavioral contract: the runs list reads the store only. */
     expect(runs.statusCode).toBe(200);
+    /** with no runs the items list is empty */
     expect(runs.json().items).toEqual([]);
     const state = await call(a, 'GET', `/agents/${AGENT}/ci`);
     /** Behavioral contract: the agent state reads the store only. */

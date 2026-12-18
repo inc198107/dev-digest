@@ -275,6 +275,7 @@ describe('CiRefreshService', () => {
       { repo: 'o/r', createdFrom: '2026-12-17T00:00:00.000Z', perPage: 30 },
       { repo: 'o/r', createdFrom: '2026-12-17T00:00:00.000Z', perPage: 30 },
     ]);
+    /** the second refresh stores nothing new for a run whose final attempt is already stored */
     expect(store.replaceCalls).toBe(first);
   });
 
@@ -285,6 +286,7 @@ describe('CiRefreshService', () => {
     const result = await service.refresh(WS);
     /** One running row, counted once. */
     expect(store.runs.get(900)?.status).toBe('running');
+    /** the unfinished run is counted once as running */
     expect(result.running).toBe(1);
   });
 
@@ -313,8 +315,11 @@ describe('CiRefreshService', () => {
     const result = await service.refresh(WS);
     /** Each reason is the verbatim spec text and the failed counter is 3. */
     expect(store.runs.get(1)?.reason).toBe(CI_RUN_REASONS.cancelled);
+    /** a failed run without a result file fails with the no-result-file reason */
     expect(store.runs.get(2)?.reason).toBe(CI_RUN_REASONS.noResultFile);
+    /** an expired result file fails with the expired reason */
     expect(store.runs.get(3)?.reason).toBe(CI_RUN_REASONS.resultExpired);
+    /** three failed runs are counted as failed */
     expect(result.failed).toBe(3);
   });
 
@@ -332,9 +337,12 @@ describe('CiRefreshService', () => {
     const result = await service.refresh(WS);
     /** All three share the invalid-file reason and the unverified counter. */
     for (const id of [1, 2, 3]) {
+      /** each invalid result file is marked unverified */
       expect(store.runs.get(id)?.verification).toBe('unverified');
+      /** each invalid result file carries the invalid-result-file reason */
       expect(store.runs.get(id)?.reason).toBe(CI_RUN_REASONS.invalidResultFile);
     }
+    /** three invalid files are counted as unverified */
     expect(result.unverified).toBe(3);
   });
 
@@ -347,7 +355,9 @@ describe('CiRefreshService', () => {
     await service.refresh(WS);
     /** The reason names the pull request check; no blob call was made. */
     expect(store.runs.get(900)?.verification).toBe('unverified');
+    /** the unverified reason names the mismatched pull request */
     expect(store.runs.get(900)?.reason).toContain('Pull request');
+    /** GitHub blobs are not read when metadata already mismatches */
     expect(github.blobCalls).toBe(0);
   });
 
@@ -367,8 +377,11 @@ describe('CiRefreshService', () => {
     const row = store.runs.get(900);
     /** The row links the new agent run, which has a trace, and is counted as ingested. */
     expect(row?.verification).toBe('verified');
+    /** the verified row links a new agent run */
     expect(row?.agentRunId).toMatch(/^ar-new-/);
+    /** the agent run of a verified row has a stored trace */
     expect(store.traces.has(row?.agentRunId ?? '')).toBe(true);
+    /** the verified run is counted as ingested */
     expect(result.ingested).toBe(1);
   });
 
@@ -382,15 +395,20 @@ describe('CiRefreshService', () => {
     await service.refresh(WS);
     /** While attempt 2 runs, the row is running and still points at the old agent run. */
     expect(store.runs.get(900)?.status).toBe('running');
+    /** while the retry runs, the row keeps the earlier agent run */
     expect(store.runs.get(900)?.agentRunId).toBe(firstAgentRun);
+    /** the earlier agent run is not deleted while the retry runs */
     expect(store.agentRuns.has(firstAgentRun)).toBe(true);
     fx.runs = [meta({ attempt: 2 })];
     fx.artifacts = new Map([[900, { kind: 'zip', bytes: enc(artifact({ run_attempt: 2 })) }]]);
     await service.refresh(WS);
     /** Once final, the old agent run is deleted and a new one is linked. */
     expect(store.agentRuns.has(firstAgentRun)).toBe(false);
+    /** the final retry row records attempt 2 */
     expect(store.runs.get(900)?.runAttempt).toBe(2);
+    /** the final retry row links a new agent run */
     expect(store.runs.get(900)?.agentRunId).not.toBe(firstAgentRun);
+    /** only the new agent run remains stored */
     expect(store.agentRuns.size).toBe(1);
   });
 
@@ -405,6 +423,7 @@ describe('CiRefreshService', () => {
     await expect(service.refresh(WS)).rejects.toThrow('store failure');
     /** The first run stays stored. */
     expect(store.runs.has(1)).toBe(true);
+    /** the run after the failing one is not stored */
     expect(store.runs.has(2)).toBe(false);
   });
 
@@ -424,7 +443,9 @@ describe('CiRefreshService', () => {
     const result = await service.refresh(WS);
     /** One error for the first repo; the second was refreshed. */
     expect(result.errors.map((e) => [e.repo, e.code])).toEqual([['o/r', 'not_found']]);
+    /** only the refreshable installation is stored as refreshed */
     expect(store.refreshStates.map((s) => s.id)).toEqual(['inst-2']);
+    /** both installations are counted as checked */
     expect(result.installations_checked).toBe(2);
   });
 
@@ -451,9 +472,11 @@ describe('CiRefreshService', () => {
     const result = await service.refresh(WS);
     /** First installation's run stays, the error carries retry_at, the third was never called. */
     expect(store.runs.has(900)).toBe(true);
+    /** the rate limit error carries the code, message and retry_at */
     expect(result.errors).toEqual([
       { repo: 'o/two', code: 'rate_limited', message: 'limited', retry_at: '2026-12-18T13:00:00.000Z' },
     ]);
+    /** the installation after the rate limit is never fetched */
     expect(github.calls).not.toContain('getRepoById:13');
   });
 
@@ -502,6 +525,7 @@ describe('CiRefreshService', () => {
     });
     /** An agent outside the workspace gives 404. */
     await expect(service.refresh(WS, { agent_id: 'foreign' })).rejects.toBeInstanceOf(AppError);
+    /** a foreign agent id is a 404 AppError */
     await expect(service.refresh(WS, { agent_id: 'foreign' })).rejects.toMatchObject({ statusCode: 404 });
   });
 });

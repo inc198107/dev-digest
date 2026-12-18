@@ -124,6 +124,7 @@ describe('DrizzleCiStore (hermetic, recording executor)', () => {
     const id = await new DrizzleCiStore(fakeDb(rec)).insertCiAgentRun('ws-1', agentRun);
     /** CI ingest writes into agent_runs and returns the new row id */
     expect(rec.table).toBe(t.agentRuns);
+    /** the stored agent run id is returned to the caller */
     expect(id).toBe('agent-run-1');
     /** a CI agent run must carry no pr_id, so PR run history, PR-list cost and Smart Diff do not change */
     expect(rec.values).toMatchObject({ prId: null, batchId: null, multiAgentRunId: null });
@@ -140,7 +141,9 @@ describe('DrizzleCiStore (hermetic, recording executor)', () => {
     await store.insertCiAgentRun('ws-1', agentRun);
     /** storing the CI agent run writes only agent_runs, never reviews or findings */
     expect(rec.table).toBe(t.agentRuns);
+    /** storing a CI agent run never touches reviews */
     expect(rec.table).not.toBe(t.reviews);
+    /** storing a CI agent run never touches findings */
     expect(rec.table).not.toBe(t.findings);
   });
 

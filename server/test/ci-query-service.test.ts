@@ -143,6 +143,7 @@ function setup(
     next?: { ranAt: string | null; githubRunId: number } | null;
     runner?: RunnerBundle;
     skills?: CiSkillForExport[];
+    hasRuns?: boolean;
   } = {},
 ): Setup {
   const filters: CiRunsFilter[] = [];
@@ -154,7 +155,7 @@ function setup(
       filters.push(filter);
       return { items: opts.runs ?? [], next: opts.next ?? null };
     },
-    hasRuns: async () => (opts.runs ?? []).length > 0,
+    hasRuns: async () => opts.hasRuns ?? (opts.runs ?? []).length > 0,
     hasInstallations: async () => (opts.installations ?? []).length > 0,
   } as unknown as CiStore;
   const service = new CiQueryService({
@@ -219,6 +220,7 @@ describe('CiQueryService.agentState', () => {
     }).service.agentState(WS, AGENT.id);
     /** Unavailable runner gives null. */
     expect(state.runner_available).toBe(false);
+    /** an unbuilt runner leaves freshness unknown (null), not stale */
     expect(state.installations[0]?.up_to_date).toBeNull();
   });
 });
@@ -241,6 +243,7 @@ describe('CiQueryService.runs', () => {
     expect(filters[0]).toMatchObject({ agentId: AGENT.id, repo: 'acme/api', status: 'completed', since: null });
     /** The cursor is encoded and flags are set. */
     expect(page.next_cursor).toBe(encodeCursor(next));
+    /** the page flags tell whether the workspace has runs and installations */
     expect(page).toMatchObject({ workspace_has_runs: true, workspace_has_installations: false });
   });
 
@@ -267,10 +270,13 @@ describe('CiQueryService.runs', () => {
   });
 
   it('AC-161 reports runs exist when the filtered page is empty', async () => {
-    const store = setup({ runs: [] });
+    const store = setup({ runs: [], hasRuns: true });
     const page = await store.service.runs(WS, { ...base, repo: 'x/y' });
     /** Empty page, no runs in this fake. */
     expect(page.items).toEqual([]);
+    /** an empty filtered page has no next cursor */
     expect(page.next_cursor).toBeNull();
+    /** an empty filtered page still reports that the workspace has runs */
+    expect(page.workspace_has_runs).toBe(true);
   });
 });

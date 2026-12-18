@@ -55,6 +55,7 @@ const version = { runner_digest: 'dg', workflow_version: 1 };
 describe('run rows', () => {
   /** AC-91: the agent_runs row takes the installation agent, the run start time and the artifact stats. */
   it('AC-91 maps the agent run row from the artifact', () => {
+    /** The agent run row takes the installation agent, the run start time and the artifact stats. */
     expect(agentRunWrite(artifact, installation, run)).toEqual({
       agentId: 'ag-1',
       ranAt: '2026-12-18T09:59:00.000Z',
@@ -74,7 +75,9 @@ describe('run rows', () => {
   /** AC-92: the trace passes RunTrace, holds config and stats, and has no prompt, tool or model text. */
   it('AC-92 builds a RunTrace without prompt text', () => {
     const trace = ciTrace({ artifact, installation, run, version });
+    /** The trace passes the RunTrace schema. */
     expect(RunTrace.safeParse(trace).success).toBe(true);
+    /** The trace config holds the agent, source, commit and CI details. */
     expect(trace.config).toMatchObject({
       agent: 'Renamed',
       version: '3',
@@ -84,16 +87,22 @@ describe('run rows', () => {
       dependencies: { runner_version: '1.2.3', runner_digest: 'dg', skills: [{ slug: 'lint', version: 4 }] },
       ci: { repo: 'o/r', pr_number: 5, github_run_id: 900, run_attempt: 2, workflow_version: 1 },
     });
+    /** The trace stats hold duration, findings and grounding. */
     expect(trace.stats).toMatchObject({ duration_ms: 1500, findings: 0, grounding: '2/2' });
+    /** The trace has an empty prompt assembly. */
     expect(trace.prompt_assembly).toEqual({ system: '', user: '' });
+    /** The trace has no tool calls, memory, specs or log. */
     expect([trace.tool_calls, trace.memory_pulled, trace.specs_read, trace.log]).toEqual([[], [], [], []]);
+    /** The trace has no raw model output. */
     expect(trace.raw_output).toBe('');
   });
 
   /** AC-92: a null agent version stays null. */
   it('AC-92 keeps a null agent version null', () => {
     const trace = ciTrace({ artifact: { ...artifact, agent_version: null, skill_versions: null }, installation, run, version });
+    /** A null agent version stays null in the trace. */
     expect(trace.config.version).toBeNull();
+    /** A null skill map gives an empty skill list. */
     expect(trace.config.dependencies?.skills).toEqual([]);
   });
 
@@ -106,6 +115,7 @@ describe('run rows', () => {
       agentRunId: 'ar-9',
       outcome: { kind: 'verified', artifact, version: { ...version } as never, deleteAgentRunId: null },
     });
+    /** A verified run without findings is stored as no_findings with the artifact agent name and runner digest. */
     expect(row).toMatchObject({
       status: 'no_findings',
       verification: 'verified',
@@ -129,6 +139,7 @@ describe('run rows', () => {
       agentRunId: 'ar-1',
       outcome: { kind: 'running', agentRunId: 'ar-1' },
     });
+    /** A running outcome keeps the earlier agent run and the installation agent name. */
     expect(running).toMatchObject({ status: 'running', verification: null, agentRunId: 'ar-1', agentName: 'Current' });
     const failed = ciRunWrite({
       run,
@@ -137,6 +148,7 @@ describe('run rows', () => {
       agentRunId: null,
       outcome: { kind: 'failed', reason: 'No result file \u2014 see the job log', deleteAgentRunId: null },
     });
+    /** A failed outcome stores the reason and no verification. */
     expect(failed).toMatchObject({ status: 'failed', verification: null, reason: 'No result file \u2014 see the job log' });
   });
 
@@ -149,6 +161,7 @@ describe('run rows', () => {
       agentRunId: null,
       outcome: { kind: 'unverified', reason: 'x', artifact: { ...artifact, findings_count: 2 }, deleteAgentRunId: null },
     });
+    /** An unverified run with a parsed file keeps the succeeded status and its findings count. */
     expect(withFile).toMatchObject({ status: 'succeeded', verification: 'unverified', runnerDigest: null, findingsCount: 2 });
     const noFile = ciRunWrite({
       run,
@@ -157,6 +170,7 @@ describe('run rows', () => {
       agentRunId: null,
       outcome: { kind: 'unverified', reason: 'Invalid result file', artifact: null, deleteAgentRunId: null },
     });
+    /** An unverified run without a file is stored as failed. */
     expect(noFile).toMatchObject({ status: 'failed', verification: 'unverified', agentName: 'Current', verdict: null });
   });
 });

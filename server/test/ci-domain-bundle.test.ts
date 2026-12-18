@@ -49,6 +49,7 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
       '.devdigest/runner/package.json',
       '.github/workflows/devdigest-review.yml',
     ]);
+    /** File kinds follow the same fixed order as the paths. */
     expect(bundle.files.map((f) => f.kind)).toEqual([
       'manifest',
       'skill',
@@ -59,7 +60,9 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
       'runner',
       'workflow',
     ]);
+    /** The manifest path points at the slugified agent name. */
     expect(bundle.manifestPath).toBe('.devdigest/agents/code-reviewer.yaml');
+    /** The agent slug is the lowercase hyphenated agent name. */
     expect(bundle.agentSlug).toBe('code-reviewer');
   });
 
@@ -67,6 +70,7 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
     const skill = bundle.files.find((f) => f.path.endsWith('zeta-rules.md'));
     /** Contents and bytes equal the input text, with no change. */
     expect(skill?.contents).toBe(SKILLS[0]?.text);
+    /** The raw bytes decode to the same text as the contents. */
     expect(Buffer.from(skill?.bytes ?? []).toString('utf8')).toBe(SKILLS[0]?.text);
   });
 
@@ -74,6 +78,7 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
     const memory = bundle.files.find((f) => f.kind === 'memory');
     /** Zero bytes, and the known blob sha of the empty file. */
     expect(memory?.sizeBytes).toBe(0);
+    /** The blob sha of memory.jsonl is the git sha of the empty blob. */
     expect(memory?.blobSha).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
   });
 
@@ -82,8 +87,11 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
     /** Runner contents are null and hashes match the bytes. */
     expect(runnerFiles.every((f) => f.contents === null)).toBe(true);
     const main = runnerFiles.find((f) => f.path.endsWith('/index.js'));
+    /** The runner main file reports its byte length. */
     expect(main?.sizeBytes).toBe(4);
+    /** The runner main file reports the sha256 of its bytes. */
     expect(main?.sha256).toBe(createHash('sha256').update('main').digest('hex'));
+    /** The workflow is the only file the user may edit. */
     expect(bundle.files.filter((f) => f.editable).map((f) => f.kind)).toEqual(['workflow']);
   });
 
@@ -96,6 +104,7 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
       .join('');
     /** The digest equals the reference computed in the test, whatever the input order. */
     expect(bundle.runnerDigest).toBe(createHash('sha256').update(lines).digest('hex'));
+    /** The digest does not depend on the order the runner files arrive in. */
     expect(runnerDigest([...RUNNER.files].reverse())).toBe(bundle.runnerDigest);
   });
 
@@ -112,6 +121,7 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
   it('AC-47 blob shas match git hash-object', () => {
     /** The empty blob and a known text blob ("hello\\n" is ce013625...). */
     expect(gitBlobSha(new Uint8Array())).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
+    /** A non-empty blob hashes to the git hash-object value. */
     expect(gitBlobSha(enc('hello\n'))).toBe('ce013625030ba8dba906f756967f9e9ca394464a');
   });
 
@@ -124,6 +134,7 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
     });
     /** Manifest, memory and workflow only. */
     expect(none.files.map((f) => f.kind)).toEqual(['manifest', 'memory', 'workflow']);
+    /** No runner means no runner digest. */
     expect(none.runnerDigest).toBeNull();
   });
 
@@ -131,12 +142,19 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
     const version = toExportedVersion(bundle, { exportedAt: '2026-01-01T00:00:00.000Z', agentVersion: 5, options: OPTIONS });
     /** All files are listed, runner included, with the generated workflow blob sha. */
     expect(version.files).toHaveLength(bundle.files.length);
+    /** The exported version lists the paths in bundle order. */
     expect(version.files.map((f) => f.path)).toEqual(bundle.files.map((f) => f.path));
+    /** The exported manifest path equals the bundle manifest path. */
     expect(version.manifest_path).toBe(bundle.manifestPath);
+    /** The exported runner digest equals the bundle runner digest. */
     expect(version.runner_digest).toBe(bundle.runnerDigest);
+    /** The generated workflow blob sha is computed from the generated text. */
     expect(version.generated_workflow_blob_sha).toBe(gitBlobSha(enc(bundle.generatedWorkflow)));
+    /** The exported agent version is the agent's version. */
     expect(version.agent_version).toBe(5);
+    /** The exported posting mode is the chosen one. */
     expect(version.post_as).toBe('github_review');
+    /** The exported triggers are the chosen ones. */
     expect(version.triggers).toEqual(['opened', 'synchronize']);
   });
 
@@ -145,6 +163,7 @@ describe('ci bundle (AC-17, AC-21..AC-23, AC-47, AC-154)', () => {
     const workflow = edited.files.at(-1);
     /** The file carries the edit while the generated text stays available. */
     expect(workflow?.contents).toBe('name: x\n');
+    /** The generated workflow text is unchanged by a user edit. */
     expect(edited.generatedWorkflow).toBe(bundle.generatedWorkflow);
   });
 

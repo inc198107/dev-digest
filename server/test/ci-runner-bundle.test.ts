@@ -32,6 +32,7 @@ describe('FsRunnerBundleReader', () => {
     const bundle = await new FsRunnerBundleReader(dir).read();
     /** Contract: index.js alone is not a usable bundle. */
     expect(bundle.available).toBe(false);
+    /** index.js alone is still listed in the files */
     expect(bundle.files.map((f) => f.path)).toEqual(['index.js']);
   });
 
@@ -45,11 +46,13 @@ describe('FsRunnerBundleReader', () => {
     const bundle = await new FsRunnerBundleReader(dir).read();
     /** Contract: relative `/` paths, uppercase before lowercase (byte order), nested files included. */
     expect(bundle.files.map((f) => f.path)).toEqual(['B.txt', 'index.js', 'lib/deep/x.js', 'package.json']);
+    /** both root files make the bundle available */
     expect(bundle.available).toBe(true);
+    /** file bytes are read verbatim */
     expect(new TextDecoder().decode(bundle.files.find((f) => f.path === 'index.js')!.bytes)).toBe('main');
   });
 
-  it('skips symlinks', async () => {
+  it('skips symlinks', async (ctx) => {
     const dir = await tmp();
     const outside = await tmp();
     await writeFile(path.join(outside, 'secret.txt'), 'secret');
@@ -59,7 +62,7 @@ describe('FsRunnerBundleReader', () => {
       await symlink(path.join(outside, 'secret.txt'), path.join(dir, 'link.txt'), 'file');
       await symlink(outside, path.join(dir, 'linkdir'), 'junction');
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EPERM') return;
+      if ((err as NodeJS.ErrnoException).code === 'EPERM') ctx.skip();
       throw err;
     }
     const bundle = await new FsRunnerBundleReader(dir).read();

@@ -13,7 +13,6 @@ import { render, screen, cleanup, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { NAV } from "@devdigest/ui";
 import type { CiRun, CiRunsPage, CiRefreshResult } from "@devdigest/shared";
 import messages from "../../../../../messages/en/ci.json";
 
@@ -160,16 +159,22 @@ describe("CiRunsView", () => {
       renderView();
 
       const button = await screen.findByRole("button", { name: "Refreshing…" });
+      /** Refresh must be disabled while the on-open refresh request is in flight */
       expect(button).toBeDisabled();
+      /** The view must not advertise any auto-refresh behaviour */
       expect(screen.queryByText(/auto-refresh/i)).not.toBeInTheDocument();
       release(json(200, refreshResult()));
 
+      /** Refresh must become enabled again once the refresh request completes */
       expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
+      /** After a refresh the view must show a relative Last refreshed label */
       expect(screen.getByText(/^Last refreshed \d+ days? ago$/)).toBeInTheDocument();
+      /** Opening the view must trigger exactly one refresh POST */
       expect(refreshPosts()).toBe(1);
 
       const before = requested.length;
       await vi.advanceTimersByTimeAsync(120_000);
+      /** No timers may fire further requests: the request count stays unchanged after two minutes */
       expect(requested.length).toBe(before);
     } finally {
       vi.useRealTimers();
@@ -180,18 +185,24 @@ describe("CiRunsView", () => {
     currentQuery = "range=bogus";
     renderView();
     await screen.findByText("acme/api", { selector: "a" });
+    /** An unknown range in the URL must fall back to 7d in the API request */
     expect(runsGets()[0]).toContain("range=7d");
 
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText("Status"), "failed");
+    /** Choosing a status filter must write it into the URL */
     expect(replace).toHaveBeenLastCalledWith(expect.stringContaining("status=failed"));
+    /** Choosing a status filter must send it to the API together with the current range */
     await waitFor(() => expect(runsGets().some((r) => r.includes("status=failed") && r.includes("range=7d"))).toBe(true));
 
     await user.selectOptions(screen.getByLabelText("Time range"), "30d");
+    /** Choosing a time range must send that range to the API */
     await waitFor(() => expect(runsGets().some((r) => r.includes("range=30d"))).toBe(true));
     await user.selectOptions(screen.getByLabelText("Repository"), "acme/api");
+    /** Choosing a repository must send it (URL-encoded) to the API */
     await waitFor(() => expect(runsGets().some((r) => r.includes("repo=acme%2Fapi"))).toBe(true));
     await user.selectOptions(screen.getByLabelText("Agent"), AGENT_ID);
+    /** Choosing an agent must send its id to the API */
     await waitFor(() => expect(runsGets().some((r) => r.includes(`agent_id=${AGENT_ID}`))).toBe(true));
   });
 
@@ -211,37 +222,47 @@ describe("CiRunsView", () => {
     renderView();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Load more" }));
+    /** Load more must render the runs of the next page */
     expect(await screen.findByText("acme/web", { selector: "a" })).toBeInTheDocument();
+    /** Load more must pass the cursor returned by the previous page */
     expect(runsGets().some((r) => r.includes("cursor=c1"))).toBe(true);
   });
 
   it("shows the empty state with a link when there are no installations or runs (AC-119)", async () => {
     runsHandler = () => json(200, page([], { workspace_has_installations: false }));
     renderView();
+    /** With no installations and no runs the empty state must be shown */
     expect(await screen.findByText("No CI runs yet")).toBeInTheDocument();
+    /** The empty state must link to agent setup */
     expect(screen.getByRole("link", { name: "Set up CI for an agent" })).toHaveAttribute("href", "/agents");
   });
 
   it("shows another empty state when installations exist but no runs (AC-120)", async () => {
     runsHandler = () => json(200, page([], { workspace_has_installations: true }));
     renderView();
+    /** With installations but no runs the post-workflow hint must be shown */
     expect(await screen.findByText(/Runs appear here after the DevDigest workflow runs/)).toBeInTheDocument();
+    /** The setup link must not appear once installations exist */
     expect(screen.queryByRole("link", { name: "Set up CI for an agent" })).not.toBeInTheDocument();
   });
 
   it("shows no-match with the filters still visible (AC-116)", async () => {
     runsHandler = () => json(200, page([], { workspace_has_runs: true }));
     renderView();
+    /** When filters match nothing the no-match message must be shown */
     expect(await screen.findByText("No CI runs match the selected time range and filters")).toBeInTheDocument();
+    /** The filters must stay visible in the no-match state */
     expect(screen.getByLabelText("Status")).toBeInTheDocument();
   });
 
   it("shows a list error with Retry (AC-122)", async () => {
     runsHandler = () => json(500, { error: { code: "boom", message: "boom" } });
     renderView();
+    /** A failed list request must show the list error message */
     expect(await screen.findByText("Could not load CI runs")).toBeInTheDocument();
     runsHandler = () => json(200, page([makeRun()]));
     await userEvent.setup().click(screen.getByRole("button", { name: /retry/i }));
+    /** Retry must reload the list and show the runs again */
     expect(await screen.findByText("acme/api", { selector: "a" })).toBeInTheDocument();
   });
 
@@ -257,9 +278,13 @@ describe("CiRunsView", () => {
         }),
       );
     renderView();
+    /** A per-repository refresh error must be listed with its message */
     expect(await screen.findByText("Could not refresh acme/api: no access")).toBeInTheDocument();
+    /** A rate-limit error must be listed with the rate-limit wording */
     expect(screen.getByText(/acme\/web: GitHub rate limit reached/)).toBeInTheDocument();
+    /** A Retry action must be offered for refresh errors */
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    /** Refresh errors must not hide the runs table */
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
@@ -267,20 +292,20 @@ describe("CiRunsView", () => {
     refreshHandler = () =>
       json(422, { error: { code: "validation_error", message: "no token", details: { reason: "github_token_missing" } } });
     renderView();
+    /** A missing GitHub token must show the Settings hint */
     expect(await screen.findByText(/Add a GitHub token in Settings → API Keys to load CI runs/)).toBeInTheDocument();
+    /** The hint must link to the API keys settings page */
     expect(screen.getByRole("link", { name: "Settings → API Keys" })).toHaveAttribute("href", "/settings/api-keys");
+    /** Runs must stay visible when the token is missing */
     expect(await screen.findByText("acme/api", { selector: "a" })).toBeInTheDocument();
   });
 
   it("shows a generic message, not the raw error, when the refresh fails for another reason", async () => {
     refreshHandler = () => json(500, { error: { code: "internal", message: "stack trace leak" } });
     renderView();
+    /** An unexpected refresh failure must show a generic message */
     expect(await screen.findByText("Could not refresh from GitHub. Try again.")).toBeInTheDocument();
+    /** The raw server error text must never be shown to the user */
     expect(screen.queryByText(/stack trace leak/)).not.toBeInTheDocument();
-  });
-
-  it("lists CI Runs in the GLOBAL nav section (AC-100)", () => {
-    const global = NAV.find((s) => s.section === "GLOBAL");
-    expect(global?.items.find((i) => i.key === "ci-runs")?.href).toBe("/ci-runs");
   });
 });

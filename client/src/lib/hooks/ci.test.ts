@@ -75,7 +75,31 @@ afterEach(() => {
   qc.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  restoreUrlBlobs();
 });
+
+/** The URL blob helpers as they were before any test, restored after every test. */
+const URL_ORIGINALS = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+
+/**
+ * Defines the URL blob helpers (jsdom has none) so they can be restored afterwards.
+ * @param createObjectURL Stub for URL.createObjectURL.
+ * @param revokeObjectURL Stub for URL.revokeObjectURL.
+ */
+function stubUrlBlobs(createObjectURL: (blob: Blob) => string, revokeObjectURL: (url: string) => void) {
+  Object.defineProperty(URL, "createObjectURL", { value: createObjectURL, configurable: true, writable: true });
+  Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectURL, configurable: true, writable: true });
+}
+
+/** Puts the URL blob helpers back to their original state (or removes them when jsdom had none). */
+function restoreUrlBlobs() {
+  for (const key of ["createObjectURL", "revokeObjectURL"] as const) {
+    const original = URL_ORIGINALS[key];
+    if (original === undefined) delete (URL as unknown as Record<string, unknown>)[key];
+    else Object.defineProperty(URL, key, { value: original, configurable: true, writable: true });
+  }
+}
 
 describe("useCiRefreshOnMount", () => {
   it("posts the refresh exactly once under StrictMode and never again on a timer (AC-75, AC-76, AC-78)", async () => {
@@ -109,6 +133,7 @@ describe("useCiRefreshOnMount", () => {
       }),
     );
     const { result } = renderHook(() => useCiRefreshOnMount("a-1"), { wrapper });
+    /** the scoped refresh finishes with a result */
     await waitFor(() => expect(result.current.result).not.toBeNull());
 
     /** Behavioural contract: a scoped refresh posts `{ agent_id }`. */
@@ -123,6 +148,7 @@ describe("useCiRuns", () => {
       "GET /ci/runs?range=7d&limit=50&cursor=c1": () => json(page(["r3"], null)),
     });
     const { result } = renderHook(() => useCiRuns({ range: "7d" }), { wrapper });
+    /** the first page of runs loads */
     await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
 
     /** Behavioural contract: a next cursor means another page can be loaded. */
@@ -133,8 +159,11 @@ describe("useCiRuns", () => {
 
     /** Behavioural contract: the second page is requested with the cursor and the pages concatenate. */
     await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    /** the cursor of the first page is sent with the second request */
     expect(calls[1]).toBe("GET /ci/runs?range=7d&limit=50&cursor=c1");
+    /** all rows of both pages appear in order */
     expect(result.current.data?.pages.flatMap((p) => p.items.map((i) => i.id))).toEqual(["r1", "r2", "r3"]);
+    /** with no next cursor no further page can be loaded */
     expect(result.current.hasNextPage).toBe(false);
   });
 });
@@ -145,10 +174,9 @@ describe("useCiZipDownload", () => {
     stubFetch({ "POST /agents/a-1/export-ci/zip": () => new Response(blob, { status: 200 }) });
     const createObjectURL = vi.fn((_blob: Blob) => "blob:mock");
     const revokeObjectURL = vi.fn();
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    stubUrlBlobs(createObjectURL, revokeObjectURL);
     const downloads: string[] = [];
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
+    vi.spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(function (this: HTMLAnchorElement) {
         downloads.push(this.download);
       });
@@ -164,11 +192,12 @@ describe("useCiZipDownload", () => {
 
     /** Behavioural contract: the response blob is turned into an object URL, which is revoked after the click. */
     expect(createObjectURL).toHaveBeenCalledTimes(1);
+    /** the blob passed to the object URL is the downloaded zip */
     expect(createObjectURL.mock.calls[0]?.[0]).toBeInstanceOf(Blob);
+    /** the object URL is released after use */
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock");
     /** Behavioural contract: the saved file is named after the manifest slug. */
     expect(downloads).toEqual(["devdigest-ci-security-reviewer.zip"]);
-    click.mockRestore();
   });
 
   it("falls back to a generic slug without a manifest", () => {

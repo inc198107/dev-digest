@@ -15,7 +15,9 @@ describe('ci slug (AC-18)', () => {
   it('AC-18 falls back to agent or skill when nothing is left', () => {
     /** Names of only symbols or non-latin letters use the fallback of the call. */
     expect(slugify('!!!', 'agent')).toBe('agent');
+    /** A name of non-latin letters uses the skill fallback. */
     expect(slugify('\u041F\u0440\u0438\u0432\u0435\u0442', 'skill')).toBe('skill');
+    /** An empty name uses the fallback of the call. */
     expect(slugify('', 'skill')).toBe('skill');
   });
 

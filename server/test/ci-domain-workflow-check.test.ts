@@ -44,6 +44,7 @@ describe('ci workflow check (AC-26)', () => {
     const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target');
     /** One violation on the key line. */
     expect(found).toHaveLength(1);
+    /** The violation points at the line of the trigger key. */
     expect(found[0]?.line).toBe(lineOfBase('  pull_request:'));
   });
 
@@ -52,6 +53,7 @@ describe('ci workflow check (AC-26)', () => {
     const asList = edit('on:\n  pull_request:\n    types: [opened, synchronize]', 'on: [push, pull_request_target]');
     /** Both forms are caught. */
     expect(checkWorkflow(asString, 'github_review').some((v) => v.rule === 'pull_request_target')).toBe(true);
+    /** The list form of pull_request_target is flagged too. */
     expect(checkWorkflow(asList, 'github_review').some((v) => v.rule === 'pull_request_target')).toBe(true);
   });
 
@@ -60,8 +62,11 @@ describe('ci workflow check (AC-26)', () => {
     const wrong = checkWorkflow(BASE, 'none').filter((v) => v.rule === 'permissions');
     /** An extra key and a posting-mode mismatch are both violations, with the block line. */
     const extra = checkWorkflow(wide, 'github_review').filter((v) => v.rule === 'permissions');
+    /** The extra permission key produces exactly one violation. */
     expect(extra).toHaveLength(1);
+    /** The permissions violation points at the permissions block line. */
     expect(extra[0]?.line).toBe(lineOfBase('permissions:'));
+    /** A posting-mode mismatch produces exactly one violation. */
     expect(wrong).toHaveLength(1);
   });
 
@@ -70,6 +75,7 @@ describe('ci workflow check (AC-26)', () => {
     const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'permissions');
     /** No block is a violation without a line. */
     expect(found).toHaveLength(1);
+    /** A missing permissions block carries no line number. */
     expect(found[0]?.line).toBeNull();
   });
 
@@ -78,6 +84,7 @@ describe('ci workflow check (AC-26)', () => {
     const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'unpinned_action');
     /** One violation on the uses line. */
     expect(found).toHaveLength(1);
+    /** The unpinned action is reported on its uses line. */
     expect(found[0]?.line).toBe(lineOfBase('actions/checkout@'));
   });
 
@@ -87,8 +94,10 @@ describe('ci workflow check (AC-26)', () => {
     const bare = edit('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', 'GITHUB_TOKEN: ${{ toJSON(secrets) }}');
     /** Every form is one violation. */
     for (const text of [dot, bracket, bare]) {
+      /** Each foreign secret form yields exactly one violation. */
       expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'foreign_secret')).toHaveLength(1);
     }
+    /** The foreign secret is reported on the line it appears on. */
     expect(checkWorkflow(dot, 'github_review').find((v) => v.rule === 'foreign_secret')?.line).toBe(lineOfBase('GITHUB_TOKEN: ${{') + 1);
   });
 
@@ -98,6 +107,7 @@ describe('ci workflow check (AC-26)', () => {
     const headRef = edit('            node .devdigest/runner/index.js', '            echo ${{ github.head_ref }}');
     /** Dot, bracket and head_ref forms are each flagged once. */
     for (const text of [event, spaced, headRef]) {
+      /** Each untrusted interpolation form yields exactly one violation. */
       expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toHaveLength(1);
     }
   });
@@ -105,6 +115,7 @@ describe('ci workflow check (AC-26)', () => {
   it("AC-26e flags a run value that is an alias of an anchored github.event expression", () => {
     const anchored = edit("          PR_NUMBER: ${{ github.event.pull_request.number }}", "          PR_NUMBER: ${{ github.event.pull_request.number }}\n          TITLE: &title \"${{ github.event.pull_request.title }}\"");
     const text = anchored.replace(/        run: \|\n(?:          .*\n)+/, "        run: *title\n");
+    /** The fixture really contains the run alias being tested. */
     expect(text).toContain("run: *title");
     /** The alias is followed, so the hidden expression is reported once. */
     expect(checkWorkflow(text, "github_review").filter((v) => v.rule === "untrusted_interpolation")).toHaveLength(1);
@@ -122,7 +133,9 @@ describe('ci workflow check (AC-26)', () => {
     const found = checkWorkflow(text, "github_review").filter((v) => v.rule === "permissions");
     /** The job block is reported on its own line, not hidden behind the top-level block. */
     expect(found).toHaveLength(1);
+    /** The job-level violation is labelled as job-level. */
     expect(found[0]?.message).toMatch(/Job-level/);
+    /** The job-level violation points at the job's permissions line. */
     expect(found[0]?.line).toBe(text.split("\n").findIndex((l) => l.includes("permissions: write-all")) + 1);
   });
 
@@ -142,6 +155,7 @@ describe('ci workflow check (AC-26)', () => {
   it('AC-26e allows github.event in env values', () => {
     /** The generated PR_NUMBER env value is not a violation. */
     expect(BASE).toContain('PR_NUMBER: ${{ github.event.pull_request.number }}');
+    /** The expected env interpolation is not reported as untrusted. */
     expect(checkWorkflow(BASE, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toEqual([]);
   });
 
@@ -150,6 +164,7 @@ describe('ci workflow check (AC-26)', () => {
     const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard');
     /** One violation on the job id. */
     expect(found).toHaveLength(1);
+    /** The fork guard violation is reported on the job id line. */
     expect(found[0]?.line).toBe(lineOfBase('devdigest-review:'));
   });
 
@@ -163,6 +178,7 @@ describe('ci workflow check (AC-26)', () => {
     /** None of them is a violation. */
     for (const form of forms) {
       const text = edit('if: github.event.pull_request.head.repo.full_name == github.repository', `if: ${form}`);
+      /** Every accepted guard form leaves no fork_guard violation. */
       expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard'), form).toEqual([]);
     }
   });
@@ -182,9 +198,13 @@ describe('ci workflow check (AC-26)', () => {
     const rules = found.map((v) => v.rule);
     /** The two structural rules fire, plus the raw-text rules. */
     expect(rules).toContain('permissions');
+    /** Unreadable YAML still reports fork_guard. */
     expect(rules).toContain('fork_guard');
+    /** Unreadable YAML still reports pull_request_target from the raw text. */
     expect(rules).toContain('pull_request_target');
+    /** Unreadable YAML still reports a foreign secret from the raw text. */
     expect(rules).toContain('foreign_secret');
+    /** The permissions violation explains that the YAML is not valid. */
     expect(found.find((v) => v.rule === 'permissions')?.message).toMatch(/not valid YAML/);
   });
 

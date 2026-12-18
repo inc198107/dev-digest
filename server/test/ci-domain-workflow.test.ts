@@ -33,8 +33,11 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
   it('AC-53 is named DevDigest Review and triggers only on pull_request with the selected types', () => {
     /** One trigger, in canonical order, reopened only when chosen. */
     expect(wf.name).toBe('DevDigest Review');
+    /** The only trigger is pull_request. */
     expect(Object.keys(wf.on)).toEqual(['pull_request']);
+    /** The selected trigger types are emitted. */
     expect(wf.on.pull_request.types).toEqual(['opened', 'synchronize']);
+    /** Trigger types come out in canonical order whatever the input order. */
     expect((parse(gen('github_review', ['reopened', 'synchronize', 'opened'])) as Parsed).on.pull_request.types).toEqual([
       'opened',
       'synchronize',
@@ -55,9 +58,13 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
   it('AC-56 has one job devdigest-review with runner, timeout and a PR-keyed concurrency group', () => {
     /** One job and its settings. */
     expect(Object.keys(wf.jobs)).toEqual(['devdigest-review']);
+    /** The job runs on ubuntu-latest. */
     expect(job['runs-on']).toBe('ubuntu-latest');
+    /** The job times out after 15 minutes. */
     expect(job['timeout-minutes']).toBe(15);
+    /** A newer run cancels the one in progress. */
     expect(job.concurrency['cancel-in-progress']).toBe(true);
+    /** The concurrency group is keyed by the PR number. */
     expect(job.concurrency.group).toContain('github.event.pull_request.number');
   });
 
@@ -70,7 +77,9 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
     const checkout = job.steps[0];
     /** Base commit, no credentials, no head or merge ref anywhere. */
     expect(checkout.with.ref).toBe('${{ github.event.pull_request.base.sha }}');
+    /** The checkout does not persist credentials. */
     expect(checkout.with['persist-credentials']).toBe(false);
+    /** The workflow never references the head sha, PR refs or merge refs. */
     expect(text).not.toMatch(/head\.sha|refs\/pull|merge/);
   });
 
@@ -83,6 +92,7 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
     const run: string = job.steps[2].run;
     /** The runner is guarded by an ls on the manifests and the notice text is present. */
     expect(run).toContain('ls .devdigest/agents/*.yaml');
+    /** The notice tells the user DevDigest is not installed on the base branch yet. */
     expect(run).toContain('::notice::DevDigest is not installed on the base branch yet');
   });
 
@@ -90,13 +100,16 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
     const step = job.steps[2];
     /** Key, token, PR number and posting mode. */
     expect(step.run).toContain('node .devdigest/runner/index.js');
+    /** The runner step receives exactly the four env values. */
     expect(step.env).toEqual({
       OPENROUTER_API_KEY: '${{ secrets.OPENROUTER_API_KEY }}',
       GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
       PR_NUMBER: '${{ github.event.pull_request.number }}',
       DEVDIGEST_POST_AS: 'github_review',
     });
+    /** The pr_comment mode is passed through to the runner. */
     expect((parse(gen('pr_comment')) as Parsed).jobs['devdigest-review'].steps[2].env.DEVDIGEST_POST_AS).toBe('pr_comment');
+    /** The none mode is passed through to the runner. */
     expect((parse(gen('none')) as Parsed).jobs['devdigest-review'].steps[2].env.DEVDIGEST_POST_AS).toBe('none');
   });
 
@@ -104,6 +117,7 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
     const uses = text.split('\n').filter((l) => l.includes('uses:'));
     /** Three actions, each with a full sha and a tag comment. */
     expect(uses).toHaveLength(3);
+    /** Every uses line is pinned to a full sha with a release tag comment. */
     for (const line of uses) expect(line).toMatch(/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
   });
 
@@ -111,6 +125,7 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
     const runs = job.steps.map((s: { run?: string }) => s.run).filter(Boolean) as string[];
     /** run text never carries an expression. */
     expect(runs.length).toBeGreaterThan(0);
+    /** No run value contains an expression. */
     for (const run of runs) expect(run).not.toContain('${{');
   });
 
@@ -118,6 +133,7 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
     const upload = job.steps[3];
     /** Artifact name, path, retention, always-run condition and ignore-if-missing. */
     expect(upload.if).toBe('${{ !cancelled() }}');
+    /** The upload step keeps the result artifact for 30 days and ignores a missing file. */
     expect(upload.with).toEqual({
       name: 'devdigest-result',
       path: 'devdigest-result.json',
@@ -136,9 +152,13 @@ describe('ci workflow generator (AC-53..AC-67)', () => {
     const first = text.split('\n')[0] ?? '';
     /** The header carries the slug; no display name or prompt text. */
     expect(first.startsWith('#')).toBe(true);
+    /** The header names DevDigest. */
     expect(first).toContain('DevDigest');
+    /** The header names the template version. */
     expect(first).toContain(`template v${CI_WORKFLOW_TEMPLATE_VERSION}`);
+    /** The header names the agent slug. */
     expect(first).toContain('agent code-reviewer');
+    /** The display name of the agent never appears in the workflow. */
     expect(text).not.toContain('Code Reviewer');
   });
 

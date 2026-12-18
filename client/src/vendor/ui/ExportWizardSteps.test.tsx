@@ -11,7 +11,9 @@ describe("ExportWizardSteps", () => {
     /** Behavioural contract: the steps are list items and only the current one is marked. */
     const items = screen.getAllByRole("listitem");
     const current = items.filter((li) => li.getAttribute("aria-current") === "step");
+    /** exactly one step is marked current */
     expect(current).toHaveLength(1);
+    /** the marked step is the requested one */
     expect(current[0]).toHaveTextContent("Configure");
   });
 

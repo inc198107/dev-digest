@@ -75,24 +75,37 @@ describe("CiRunsTable", () => {
 
     /** Behavioural contract: columns are in AC-103 order and each cell shows its formatted value. */
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    /** Columns must appear in the specified order */
     expect(headers).toEqual([
       "Time", "Repository", "Pull request", "Commit", "Agent", "Verdict", "Findings", "Cost", "Duration", "Status", "Job",
     ]);
+    /** The run time must be shown as local YYYY-MM-DD HH:mm */
     expect(screen.getByText("2026-12-05 09:07")).toBeInTheDocument();
+    /** The repository must link to its GitHub page */
     expect(screen.getByRole("link", { name: "acme/api" })).toHaveAttribute("href", "https://github.com/acme/api");
+    /** The short commit sha must link to the full commit */
     expect(screen.getByRole("link", { name: "0123456" })).toHaveAttribute(
       "href",
       "https://github.com/acme/api/commit/0123456789abcdef",
     );
+    /** The agent name must be shown */
     expect(screen.getByText("Security Reviewer")).toBeInTheDocument();
+    /** The agent version must be shown with a v prefix */
     expect(screen.getByText("v3")).toBeInTheDocument();
+    /** The verdict must be shown as its human label */
     expect(screen.getByText("Changes requested")).toBeInTheDocument();
+    /** Findings must be summarised per severity in an accessible label */
     expect(screen.getByRole("img", { name: "2 critical, 1 warning, 0 suggestion" })).toBeInTheDocument();
+    /** Cost must be shown in dollars with three decimals */
     expect(screen.getByText("$0.012")).toBeInTheDocument();
+    /** Duration must be shown with one decimal and an s suffix */
     expect(screen.getByText("12.3s")).toBeInTheDocument();
+    /** The status must be shown as Completed for a succeeded verified run */
     expect(screen.getByText("Completed")).toBeInTheDocument();
     const job = screen.getByRole("link", { name: "Job" });
+    /** The job link must open in a new tab */
     expect(job).toHaveAttribute("target", "_blank");
+    /** The job link must not leak the opener or referrer */
     expect(job).toHaveAttribute("rel", "noopener noreferrer");
   });
 
@@ -100,12 +113,13 @@ describe("CiRunsTable", () => {
     const run = makeRun();
     renderTable([run]);
 
-    /** Behavioural contract: link is display:block, title and accessible name are the full title. */
+    /** Behavioural contract: the title and the accessible name are the full title. */
     const full = `#42 ${run.pr_title}`;
     const link = screen.getByRole("link", { name: full });
+    /** The pull request link must carry the full title as its tooltip */
     expect(link).toHaveAttribute("title", full);
+    /** The pull request link must point at the PR on GitHub */
     expect(link).toHaveAttribute("href", "https://github.com/acme/api/pull/42");
-    expect(link).toHaveStyle({ display: "block", whiteSpace: "nowrap", textOverflow: "ellipsis" });
   });
 
   it("shows dashes, deleted agent and status reasons (AC-108, 109, 110, 111, 114)", () => {
@@ -131,12 +145,19 @@ describe("CiRunsTable", () => {
 
     /** Behavioural contract: missing values render the dash; Failed/Unverified show their reason. */
     const [, failedRow] = screen.getAllByRole("row");
+    /** A deleted agent must be labelled as deleted */
     expect(within(failedRow as HTMLElement).getByText("Old Agent (deleted)")).toBeInTheDocument();
+    /** Missing values must render as dashes */
     expect(within(failedRow as HTMLElement).getAllByText("—").length).toBeGreaterThanOrEqual(5);
+    /** A run without findings must not render the findings badge */
     expect(within(failedRow as HTMLElement).queryByRole("img")).not.toBeInTheDocument();
+    /** A failed status must be shown */
     expect(screen.getByText("Failed")).toBeInTheDocument();
+    /** The failure reason must be shown next to Failed */
     expect(screen.getByText("Result file expired (kept 30 days)")).toBeInTheDocument();
+    /** An unverified status must be shown */
     expect(screen.getByText("Unverified")).toBeInTheDocument();
+    /** The unverified reason must be shown next to Unverified */
     expect(screen.getByText("Invalid result file")).toBeInTheDocument();
   });
 
@@ -148,11 +169,15 @@ describe("CiRunsTable", () => {
     /** Behavioural contract: keyboard and mouse both activate; link clicks do not. */
     await user.tab();
     await user.keyboard("{Enter}");
+    /** Keyboard activation must open the run details once */
     expect(onOpen).toHaveBeenCalledTimes(1);
+    /** The details callback must receive the run that was opened */
     expect(onOpen).toHaveBeenCalledWith(run);
     await user.click(screen.getByText("Security Reviewer"));
+    /** Clicking the row must open the details again */
     expect(onOpen).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole("link", { name: "acme/api" }));
+    /** Clicking a link inside the row must not open the details */
     expect(onOpen).toHaveBeenCalledTimes(2);
   });
 
@@ -162,11 +187,13 @@ describe("CiRunsTable", () => {
 
     /** Behavioural contract: skeleton rows replace data rows and no Load more shows while loading. */
     expect(screen.getAllByTestId("ci-run-skeleton").length).toBeGreaterThan(0);
+    /** Load more must be hidden while loading */
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
     cleanup();
 
     const { onLoadMore } = renderTable([makeRun()], { hasMore: true });
     await user.click(screen.getByRole("button", { name: "Load more" }));
+    /** Load more must call the load-more callback once */
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 });

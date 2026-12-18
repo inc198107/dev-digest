@@ -1,4 +1,5 @@
 import type { CiPostAs, CiTriggerEvent } from '@devdigest/shared';
+import { CI_FORK_GUARD_CONDITION } from '../constants.js';
 import type { CiActionPin } from '../constants.js';
 
 /**
@@ -60,7 +61,7 @@ export function generateWorkflow(input: WorkflowInput): string {
     '',
     'jobs:',
     '  devdigest-review:',
-    '    if: github.event.pull_request.head.repo.full_name == github.repository',
+    `    if: ${CI_FORK_GUARD_CONDITION}`,
     '    runs-on: ubuntu-latest',
     '    timeout-minutes: 15',
     '    concurrency:',

@@ -105,3 +105,6 @@ export const ciDiffersReason = (path: string): string => `${path} differs from t
  * @returns The reason text.
  */
 export const ciMissingReason = (path: string): string => `${path} is missing at the head commit`;
+
+/** The job condition of the generated workflow: runs only when the head repository is the base repository. */
+export const CI_FORK_GUARD_CONDITION = 'github.event.pull_request.head.repo.full_name == github.repository';

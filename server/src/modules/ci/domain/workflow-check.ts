@@ -1,6 +1,7 @@
 import { LineCounter, isAlias, isMap, isPair, isScalar, isSeq, parseDocument } from 'yaml';
 import type { Document, Node, Pair } from 'yaml';
 import type { CiPostAs, CiWorkflowViolation } from '@devdigest/shared';
+import { CI_FORK_GUARD_CONDITION } from '../constants.js';
 
 /**
  * Safety check of a workflow text (domain ring, pure; AC-26, D9, D14).
@@ -25,11 +26,11 @@ const UNTRUSTED_REF = new RegExp(
   'i',
 );
 
-/** Accepted operand pairs of the fork guard, lowercase and without spaces. */
-const FORK_GUARDS: readonly (readonly [string, string])[] = [
-  ['github.event.pull_request.head.repo.full_name', 'github.repository'],
-  ['github.event.pull_request.head.repo.id', 'github.event.pull_request.base.repo.id'],
-];
+/** The only job condition accepted as the fork guard, without whitespace (the generated one). */
+const FORK_GUARD_COMPACT = CI_FORK_GUARD_CONDITION.replace(/\s+/g, '');
+
+/** The most `entriesOf` visits one lookup may spend; a fan-out beyond it cannot be verified. */
+const MAX_MERGE_VISITS = 1000;
 
 /** The expressions of a text and whether any of them could not be split unambiguously. */
 interface ScannedExpressions {
@@ -128,34 +129,16 @@ function secretsIn(expression: string): string[] {
 }
 
 /**
- * Normalizes a condition operand: lowercase, no whitespace.
- *
- * @param operand The operand text.
- * @returns The normalized operand.
- */
-function normalizeOperand(operand: string): string {
-  return operand.replace(/\s+/g, '').toLowerCase();
-}
-
-/**
- * Tells whether a job condition holds the fork guard: a conjunct that compares the head repository
- * with the base repository. A condition with `||` never counts.
+ * Tells whether a job condition is exactly the generated fork guard (a whitelist: any other
+ * condition, however it is built, cannot be proven to keep fork pull requests out).
  *
  * @param condition The `if:` value, with or without the `${{ }}` wrapper.
- * @returns True when the guard is present.
+ * @returns True when, ignoring whitespace, the condition is the generated guard.
  */
 function hasForkGuard(condition: string): boolean {
-  let body = condition.trim();
-  const wrapped = /^\$\{\{([\s\S]*)\}\}$/.exec(body);
-  if (wrapped) body = (wrapped[1] ?? '').trim();
-  if (body.includes('||')) return false;
-  return body.split('&&').some((part) => {
-    const sides = part.split('==');
-    if (sides.length !== 2) return false;
-    const left = normalizeOperand(sides[0] ?? '');
-    const right = normalizeOperand(sides[1] ?? '');
-    return FORK_GUARDS.some(([a, b]) => (left === a && right === b) || (left === b && right === a));
-  });
+  const compact = condition.replace(/\s+/g, '');
+  const wrapped = /^\$\{\{([\s\S]*)\}\}$/.exec(compact);
+  return (wrapped ? (wrapped[1] ?? '') : compact) === FORK_GUARD_COMPACT;
 }
 
 /**
@@ -174,8 +157,19 @@ const MAX_MERGE_DEPTH = 8;
 
 /** Records that a lookup gave up, so the caller can fail closed instead of trusting an empty result. */
 interface Reach {
-  /** True when a merge chain was deeper than MAX_MERGE_DEPTH and its pairs were not read. */
+  /** True when a merge chain was deeper than MAX_MERGE_DEPTH, or the lookup spent more than MAX_MERGE_VISITS. */
   overflow: boolean;
+  /** How many maps the lookup has visited so far. */
+  visits: number;
+}
+
+/**
+ * Creates the record of a fresh lookup.
+ *
+ * @returns A reach with no overflow and no visits.
+ */
+function newReach(): Reach {
+  return { overflow: false, visits: 0 };
 }
 
 /**
@@ -203,7 +197,8 @@ function keyName(pair: Pair, doc: Document): string | undefined {
 function entriesOf(node: unknown, doc: Document, reach: Reach, depth = 0): Pair[] {
   const target = deref(node, doc);
   if (!isMap(target)) return [];
-  if (depth > MAX_MERGE_DEPTH) {
+  reach.visits += 1;
+  if (depth > MAX_MERGE_DEPTH || reach.visits > MAX_MERGE_VISITS) {
     reach.overflow = true;
     return [];
   }
@@ -213,7 +208,9 @@ function entriesOf(node: unknown, doc: Document, reach: Reach, depth = 0): Pair[
     if (keyName(item, doc) === '<<') {
       const source = deref(item.value, doc);
       const sources = isSeq(source) ? source.items : [source];
-      for (const s of sources) merged.push(...entriesOf(s, doc, reach, depth + 1));
+      for (const s of sources) {
+        for (const entry of entriesOf(s, doc, reach, depth + 1)) merged.push(entry);
+      }
     } else {
       own.push(item);
     }
@@ -365,7 +362,7 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
   const out: CiWorkflowViolation[] = [];
   const root = doc.contents;
 
-  const reachOn: Reach = { overflow: false };
+  const reachOn = newReach();
   for (const pair of pairsNamed(root, doc, 'on', reachOn)) {
     const on = deref(pair.value, doc);
     const flag = (node: unknown): void => {
@@ -382,11 +379,11 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
     }
   }
   if (reachOn.overflow) {
-    out.push({ rule: 'pull_request_target', line: null, message: 'Could not verify the triggers: merge keys are nested too deeply' });
+    out.push({ rule: 'pull_request_target', line: null, message: 'Could not verify the triggers: merge keys are nested too deeply or fan out too widely' });
   }
 
   const expected = { contents: 'read', 'pull-requests': postAs === 'none' ? 'read' : 'write' };
-  const reachPermissions: Reach = { overflow: false };
+  const reachPermissions = newReach();
   const rootPermissions = pairsNamed(root, doc, 'permissions', reachPermissions);
   const permissions = rootPermissions[0];
   const permissionsOk =
@@ -396,7 +393,7 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
       rule: 'permissions',
       line: permissions ? lineOf(permissions.key) : null,
       message: reachPermissions.overflow
-        ? 'Could not verify the top-level permissions: merge keys are nested too deeply'
+        ? 'Could not verify the top-level permissions: merge keys are nested too deeply or fan out too widely'
         : `Top-level permissions must be exactly contents: read and pull-requests: ${expected['pull-requests']}`,
     });
   }
@@ -429,8 +426,8 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
     }
   });
 
-  const reachJobs: Reach = { overflow: false };
-  const reachJobPermissions: Reach = { overflow: false };
+  const reachJobs = newReach();
+  const reachJobPermissions = newReach();
   const jobsPair = pairsNamed(root, doc, 'jobs', reachJobs)[0];
   let jobCount = 0;
   for (const job of entriesOf(jobsPair?.value, doc, reachJobs)) {
@@ -446,6 +443,13 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
         message: `Job-level permissions must be exactly contents: read and pull-requests: ${expected['pull-requests']}`,
       });
     }
+    for (const secretsPair of pairsNamed(body, doc, 'secrets', reachJobs)) {
+      out.push({
+        rule: 'foreign_secret',
+        line: lineOf(secretsPair.key),
+        message: 'A job must not pass secrets with a secrets: key; only OPENROUTER_API_KEY and GITHUB_TOKEN may be used',
+      });
+    }
     const cond = pairsNamed(body, doc, 'if', reachJobs)[0];
     const condValue = deref(cond?.value, doc);
     const text2 = isScalar(condValue) ? String(condValue.value ?? '') : '';
@@ -457,10 +461,10 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
     out.push({ rule: 'fork_guard', line: null, message: 'The workflow has no job with a fork guard' });
   }
   if (reachJobs.overflow) {
-    out.push({ rule: 'fork_guard', line: null, message: 'Could not verify the jobs: merge keys are nested too deeply' });
+    out.push({ rule: 'fork_guard', line: null, message: 'Could not verify the jobs: merge keys are nested too deeply or fan out too widely' });
   }
   if (reachJobPermissions.overflow) {
-    out.push({ rule: 'permissions', line: null, message: 'Could not verify the job-level permissions: merge keys are nested too deeply' });
+    out.push({ rule: 'permissions', line: null, message: 'Could not verify the job-level permissions: merge keys are nested too deeply or fan out too widely' });
   }
 
   for (const pair of opaqueKeyPairs(root, doc)) {

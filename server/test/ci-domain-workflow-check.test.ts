@@ -290,6 +290,39 @@ describe('ci workflow check (AC-26)', () => {
     }
   });
 
+  it('AC-26d flags secrets: inherit on a job', () => {
+    const text = edit('    runs-on: ubuntu-latest', '    secrets: inherit\n    runs-on: ubuntu-latest');
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'foreign_secret');
+    /** Passing every secret with inherit is reported once. */
+    expect(found).toHaveLength(1);
+    /** The violation points at the secrets key line. */
+    expect(found[0]?.line).toBe(text.split('\n').findIndex((l) => l.includes('secrets: inherit')) + 1);
+  });
+
+  it('AC-26d flags a secrets map on a job even when it names only allowed secrets', () => {
+    const text = edit('    runs-on: ubuntu-latest', '    secrets:\n      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n    runs-on: ubuntu-latest');
+    /** Any secrets key of a job is reported, whatever it holds. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'foreign_secret')).toHaveLength(1);
+  });
+
+  it('AC-26d flags a secrets key that the job receives through a merge key', () => {
+    const text = edit('jobs:\n', 'x-s: &s\n  secrets: inherit\njobs:\n').replace('    runs-on: ubuntu-latest', '    <<: *s\n    runs-on: ubuntu-latest');
+    /** The merged-in secrets key is read like an own key. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'foreign_secret')).toHaveLength(1);
+  });
+
+  it('AC-26 stops a merge fan-out at the visit limit and reports it cannot verify', () => {
+    const chain = ['x-a0: &a0\n  pull_request_target: null'];
+    for (let i = 1; i <= 8; i += 1) chain.push(`x-a${i}: &a${i}\n  <<: [${Array(6).fill(`*a${i - 1}`).join(', ')}]`);
+    const text = edit('on:\n  pull_request:\n    types: [opened, synchronize]', `${chain.join('\n')}\non:\n  <<: *a8`);
+    const started = Date.now();
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target');
+    /** The lookup returns promptly instead of walking about 1.7 million visits. */
+    expect(Date.now() - started).toBeLessThan(2000);
+    /** The cut-off is reported as a could-not-verify violation, not as an empty result. */
+    expect(found.some((v) => /Could not verify/.test(v.message))).toBe(true);
+  });
+
   it('AC-26e allows github.event in env values', () => {
     /** The generated PR_NUMBER env value is not a violation. */
     expect(BASE).toContain('PR_NUMBER: ${{ github.event.pull_request.number }}');
@@ -306,18 +339,32 @@ describe('ci workflow check (AC-26)', () => {
     expect(found[0]?.line).toBe(lineOfBase('devdigest-review:'));
   });
 
-  it('AC-26f accepts the accepted guard forms in any operand order with the wrapper', () => {
+  it('AC-26f accepts the generated guard with other spacing and with the wrapper', () => {
+    const forms = [
+      '${{ github.event.pull_request.head.repo.full_name == github.repository }}',
+      'github.event.pull_request.head.repo.full_name   ==   github.repository',
+      '${{github.event.pull_request.head.repo.full_name==github.repository}}',
+    ];
+    for (const form of forms) {
+      const text = edit('if: github.event.pull_request.head.repo.full_name == github.repository', `if: ${form}`);
+      /** The generated guard, whatever its whitespace or wrapper, leaves no fork_guard violation. */
+      expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard'), form).toEqual([]);
+    }
+  });
+
+  it('AC-26f rejects every job condition that is not the generated guard', () => {
     const forms = [
       '${{ github.repository == github.event.pull_request.head.repo.full_name }}',
       'github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id',
-      '${{ github.event.pull_request.base.repo.id == github.event.pull_request.head.repo.id }}',
       "github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'bot'",
+      "${{ !(github.event_name == 'x' && github.event.pull_request.head.repo.full_name == github.repository && true) }}",
+      "contains('&& github.event.pull_request.head.repo.full_name == github.repository &&', '')",
+      'GITHUB.EVENT.PULL_REQUEST.HEAD.REPO.FULL_NAME == GITHUB.REPOSITORY',
     ];
-    /** None of them is a violation. */
     for (const form of forms) {
-      const text = edit('if: github.event.pull_request.head.repo.full_name == github.repository', `if: ${form}`);
-      /** Every accepted guard form leaves no fork_guard violation. */
-      expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard'), form).toEqual([]);
+      const text = edit('if: github.event.pull_request.head.repo.full_name == github.repository', `if: ${JSON.stringify(form)}`);
+      /** Only the generated guard is accepted, so each variant is reported as a fork_guard violation. */
+      expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard'), form).toHaveLength(1);
     }
   });
 

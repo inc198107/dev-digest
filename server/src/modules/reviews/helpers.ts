@@ -2,14 +2,14 @@
  * Pure helpers for the review service (side-effect free; operate purely on
  * their arguments — no DB / network / `this`).
  */
-import type { Finding } from '@devdigest/shared';
+import type { Finding, FindingAttribution } from '@devdigest/shared';
 import type { FindingRow, PullRow, ReviewRow } from './repository.js';
 
 // reduceReviews + sliceDiff live in @devdigest/reviewer-core (pure engine logic
 // shared with the CI runner); re-exported here for backward-compatible imports.
 export { reduceReviews, sliceDiff } from '@devdigest/reviewer-core';
 
-export interface ReviewDtoFinding extends Finding {
+export interface ReviewDtoFinding extends Finding, FindingAttribution {
   review_id: string;
   accepted_at: string | null;
   dismissed_at: string | null;
@@ -35,8 +35,58 @@ export interface ReviewDto {
   findings: ReviewDtoFinding[];
 }
 
-export function findingRowToDto(row: FindingRow, evalCaseId?: string | null): ReviewDtoFinding {
+/** The run that produced a review, as read from `agent_runs` joined with `agents`. */
+export interface RunAttribution {
+  agent_id: string | null;
+  agent_name: string | null;
+  run_id: string;
+  multi_agent_run_id: string | null;
+  source: 'local' | 'ci';
+}
+
+/** The five attribution fields with every one present (null when unknown). */
+export type ResolvedAttribution = {
+  [K in keyof FindingAttribution]-?: NonNullable<FindingAttribution[K]> | null;
+};
+
+/**
+ * Pure: derive the attribution of a review's findings (SPEC-06 D14(f)).
+ * @param review - the review row (only `agentId` is read)
+ * @param run - the run row's attribution, or undefined when the review has no run or it is gone
+ * @param agentName - name of `review.agentId`, used when the run carries no agent name
+ * @returns all five fields; `run_id`, `source` and `multi_agent_run_id` are null without a run
+ */
+export function attributionFor(
+  review: Pick<ReviewRow, 'agentId'>,
+  run: RunAttribution | undefined,
+  agentName: string | null | undefined,
+): ResolvedAttribution {
+  const agentId = run?.agent_id ?? review.agentId ?? null;
+  const name = run?.agent_id ? (run.agent_name ?? null) : (agentName ?? null);
   return {
+    agent_id: agentId,
+    agent_name: agentId ? name : null,
+    run_id: run?.run_id ?? null,
+    multi_agent_run_id: run?.multi_agent_run_id ?? null,
+    source: run?.source ?? null,
+  };
+}
+
+const NO_ATTRIBUTION: ResolvedAttribution = {
+  agent_id: null,
+  agent_name: null,
+  run_id: null,
+  multi_agent_run_id: null,
+  source: null,
+};
+
+export function findingRowToDto(
+  row: FindingRow,
+  evalCaseId?: string | null,
+  attribution?: ResolvedAttribution,
+): ReviewDtoFinding {
+  return {
+    ...(attribution ?? NO_ATTRIBUTION),
     id: row.id,
     severity: row.severity as Finding['severity'],
     category: row.category as Finding['category'],
@@ -65,6 +115,7 @@ export function findingRowToDto(row: FindingRow, evalCaseId?: string | null): Re
  * @param costUsd - USD cost of the producing run (`agent_runs.cost_usd`), if known
  * @param caseIds - eval case id by finding id; when given, every finding carries `eval_case_id`
  *   (the id or null)
+ * @param attribution - attribution stamped on every finding; all five fields null when omitted
  * @returns the {@link ReviewDto} served by `GET /pulls/:id/reviews`
  */
 export function reviewToDto(
@@ -73,6 +124,7 @@ export function reviewToDto(
   agentName?: string | null,
   costUsd?: number | null,
   caseIds?: Map<string, string>,
+  attribution?: ResolvedAttribution,
 ): ReviewDto {
   return {
     id: review.id,
@@ -87,7 +139,9 @@ export function reviewToDto(
     model: review.model,
     cost_usd: costUsd ?? null,
     created_at: review.createdAt.toISOString(),
-    findings: findings.map((f) => findingRowToDto(f, caseIds ? (caseIds.get(f.id) ?? null) : undefined)),
+    findings: findings.map((f) =>
+      findingRowToDto(f, caseIds ? (caseIds.get(f.id) ?? null) : undefined, attribution),
+    ),
   };
 }
 

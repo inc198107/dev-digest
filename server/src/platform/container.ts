@@ -94,7 +94,11 @@ import type {
   EvalSkillSource,
   EvalUnitOfWork,
 } from '../modules/eval/application/ports.js';
-import type { EvalCaseLinkReader } from '../modules/reviews/ports.js';
+import type { EvalCaseLinkReader, ReviewStartUnitOfWork } from '../modules/reviews/ports.js';
+import { DrizzleReviewStartUnitOfWork } from '../modules/reviews/repository/unit-of-work.js';
+import { MultiAgentRunsRepository } from '../modules/reviews/repository/multi-agent-read.repo.js';
+import { ReviewRunQueue } from '../modules/reviews/application/run-queue.js';
+import { ReviewRunControl } from '../modules/reviews/application/run-control.js';
 import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { SingleAttemptLlm, createSingleAttemptLlm } from '../adapters/llm/single-attempt.js';
 import { createPromptLog, type PromptLog } from './prompt-log.js';
@@ -887,5 +891,47 @@ export class Container {
     this.briefLlmCache.clear();
     this._github = undefined;
     this._embedder = undefined;
+  }
+
+  private _reviewRunQueue?: ReviewRunQueue;
+  private _reviewStartUow?: ReviewStartUnitOfWork;
+  private _reviewRunControl?: ReviewRunControl;
+  private _multiAgentRunsRepo?: MultiAgentRunsRepository;
+
+  /**
+   * Drizzle reads behind the multi-agent runs and the run estimates (SPEC-06).
+   * @returns The lazily built, cached repository.
+   */
+  get multiAgentRunsRepo(): MultiAgentRunsRepository {
+    return (this._multiAgentRunsRepo ??= new MultiAgentRunsRepository(this.db));
+  }
+
+  /**
+   * The in-memory queue of review runs, one per process: the executor, cancel and the boot
+   * reaper must see the same cancelled set (SPEC-06 D5).
+   * @returns The process-wide {@link ReviewRunQueue}.
+   */
+  get reviewRunQueue(): ReviewRunQueue {
+    return (this._reviewRunQueue ??= new ReviewRunQueue());
+  }
+
+  /**
+   * Transaction around starting a review request (multi-agent parent row + every agent run).
+   * @returns The review start unit of work.
+   */
+  get reviewStartUow(): ReviewStartUnitOfWork {
+    return (this._reviewStartUow ??= new DrizzleReviewStartUnitOfWork(this.db));
+  }
+
+  /**
+   * Cancels one review run (SPEC-06 AC-22, AC-23, AC-50).
+   * @returns The review run control over the bus, the shared queue and the review repository.
+   */
+  get reviewRunControl(): ReviewRunControl {
+    return (this._reviewRunControl ??= new ReviewRunControl({
+      bus: this.runBus,
+      queue: this.reviewRunQueue,
+      store: this.reviewRepo,
+    }));
   }
 }

@@ -1,15 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunDetail, RunRequest, SmartDiffResponse } from '@devdigest/shared';
+import { ReviewRunResponse, RunDetail, RunRequest, SmartDiffResponse } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { ReviewService, RunDetailService } from './service.js';
+import multiAgentRoutes from './http/multi-agent-routes.js';
 
 /**
  * reviews module.
- *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   POST   /pulls/:id/review  {agentId} | {agentIds, retryOf?} | {all:true}  → run review(s); returns runs
  *   GET    /runs/:id                                   → run detail: status, PR coordinates, produced review
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
@@ -24,27 +25,25 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
   const service = new ReviewService(container);
   const runDetail = new RunDetailService({ reader: container.reviewRepo });
 
+  await app.register(multiAgentRoutes);
+
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
-  // Body stays a tolerant manual parse (both fields optional; empty body is OK).
+  /**
+   * The body is optional (`nullish`: a bodyless POST arrives as null); the field-combination
+   * rules live in the service (400 `invalid_run_request`), a malformed field is a 422.
+   */
   app.post(
     '/pulls/:id/review',
-    { schema: { params: IdParams }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    {
+      schema: { params: IdParams, body: RunRequest.nullish(), response: { 200: ReviewRunResponse } },
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    },
     async (req) => {
-    const { workspaceId } = await getContext(container, req);
-    const body = RunRequest.parse(req.body ?? {});
-    const targets = await service.resolveTargets(workspaceId, {
-      ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
-      ...(body.all !== undefined ? { all: body.all } : {}),
-    });
-    const { runs, reviews } = await service.runReview(
-      workspaceId,
-      req.params.id,
-      targets,
-      req.log,
-    );
-    return { pr_id: req.params.id, runs, reviews };
-  });
+      const { workspaceId } = await getContext(container, req);
+      return service.startReview(workspaceId, req.params.id, req.body ?? {}, req.log);
+    },
+  );
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
   // No rate limit: SSE is one long-lived connection, not burst traffic.
@@ -125,8 +124,8 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Cancel an in-flight run --------------------------------------------
   app.post('/runs/:id/cancel', { schema: { params: IdParams } }, async (req) => {
-    await getContext(container, req);
-    await service.cancelRun(req.params.id);
+    const { workspaceId } = await getContext(container, req);
+    await service.cancelRun(workspaceId, req.params.id);
     return { ok: true };
   });
 

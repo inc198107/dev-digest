@@ -3,6 +3,46 @@ import type { Db } from '../../../db/client.js';
 import * as t from '../../../db/schema.js';
 import { RunStatus } from '@devdigest/shared';
 import type { RunDetail, RunSummary, RunTrace } from '@devdigest/shared';
+import type { RunAttribution } from '../helpers.js';
+
+/**
+ * Attribution of the runs that produced reviews (agent, source, multi-agent run).
+ * @param db - database handle
+ * @param workspaceId - tenancy scope; filters `agent_runs.workspace_id`
+ * @param runIds - runs to look up
+ * @returns run id → attribution; unknown or foreign ids are absent. The agent name is null
+ *   when the agent was deleted.
+ */
+export async function attributionByRunIds(
+  db: Db,
+  workspaceId: string,
+  runIds: string[],
+): Promise<Map<string, RunAttribution>> {
+  if (runIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: t.agentRuns.id,
+      agentId: t.agentRuns.agentId,
+      agentName: t.agents.name,
+      multiAgentRunId: t.agentRuns.multiAgentRunId,
+      source: t.agentRuns.source,
+    })
+    .from(t.agentRuns)
+    .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
+    .where(and(eq(t.agentRuns.workspaceId, workspaceId), inArray(t.agentRuns.id, runIds)));
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      {
+        agent_id: r.agentId,
+        agent_name: r.agentName ?? null,
+        run_id: r.id,
+        multi_agent_run_id: r.multiAgentRunId,
+        source: r.source,
+      },
+    ]),
+  );
+}
 
 // ---- in-flight / history --------------------------------------------------
 
@@ -66,6 +106,7 @@ export async function listRunsForPull(
     score: run.score,
     blockers: run.blockers,
     cost_usd: run.costUsd,
+    multi_agent_run_id: run.multiAgentRunId,
   }));
 }
 
@@ -111,22 +152,43 @@ export async function deleteAgentRun(
   return rows.length > 0;
 }
 
-/** Mark a still-running run as cancelled (no-op if it already finished). */
-export async function cancelRunIfRunning(db: Db, runId: string): Promise<boolean> {
+/**
+ * Whether a run exists in the workspace.
+ * @param db - database handle
+ * @param workspaceId - tenancy scope; filters `agent_runs.workspace_id`
+ * @param runId - `agent_runs.id`
+ * @returns true when the run belongs to the workspace
+ */
+export async function runExistsInWorkspace(db: Db, workspaceId: string, runId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: t.agentRuns.id })
+    .from(t.agentRuns)
+    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.workspaceId, workspaceId)));
+  return row !== undefined;
+}
+
+/** Mark a still-running run of the workspace as cancelled (no-op if it already finished). */
+export async function cancelRunIfRunning(db: Db, workspaceId: string, runId: string): Promise<boolean> {
   const rows = await db
     .update(t.agentRuns)
     .set({ status: 'cancelled' })
-    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.status, 'running')))
+    .where(
+      and(eq(t.agentRuns.id, runId), eq(t.agentRuns.workspaceId, workspaceId), eq(t.agentRuns.status, 'running')),
+    )
     .returning({ id: t.agentRuns.id });
   return rows.length > 0;
 }
 
+/** Error text of a run the boot reaper failed (SPEC-06 AC-28). */
+export const INTERRUPTED_RUN_ERROR = 'Interrupted: the API restarted before this run finished';
+
 /** On boot: any run still 'running' is orphaned (its process died / restarted),
- *  so mark it failed. Prevents permanently stuck "running" runs in the UI. */
+ *  so mark it failed with {@link INTERRUPTED_RUN_ERROR}. Prevents permanently stuck "running"
+ *  runs in the UI. `multi_agent_runs.completed_at` is left untouched. */
 export async function reapStaleRunningRuns(db: Db): Promise<number> {
   const rows = await db
     .update(t.agentRuns)
-    .set({ status: 'failed' })
+    .set({ status: 'failed', error: INTERRUPTED_RUN_ERROR })
     .where(eq(t.agentRuns.status, 'running'))
     .returning({ id: t.agentRuns.id });
   return rows.length;
@@ -163,6 +225,11 @@ export async function createAgentRun(
   return row!.id;
 }
 
+/**
+ * Writes a run's terminal status. Only a row still `running` is written, so a run cancelled
+ * (or reaped) in the meantime keeps its status (SPEC-06 AC-22, D5).
+ * @returns True when the row was written; false when it was no longer `running`.
+ */
 export async function completeAgentRun(
   db: Db,
   runId: string,
@@ -182,8 +249,8 @@ export async function completeAgentRun(
     /** USD cost of the run; null when unknown and on failed/cancelled runs. */
     costUsd?: number | null;
   },
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const rows = await db
     .update(t.agentRuns)
     .set({
       status: values.status,
@@ -197,7 +264,9 @@ export async function completeAgentRun(
       error: values.error ?? null,
       costUsd: values.costUsd ?? null,
     })
-    .where(eq(t.agentRuns.id, runId));
+    .where(and(eq(t.agentRuns.id, runId), eq(t.agentRuns.status, 'running')))
+    .returning({ id: t.agentRuns.id });
+  return rows.length > 0;
 }
 
 /** Persist the WHOLE run log as ONE document. PK = runId → agent_runs. */
@@ -265,6 +334,7 @@ export async function getRunDetailBase(
     score: run.score,
     blockers: run.blockers,
     cost_usd: run.costUsd,
+    multi_agent_run_id: run.multiAgentRunId,
     pr_id: row.prId ?? null,
     repo_full_name: row.repoFullName ?? null,
     pr_number: row.prNumber ?? null,

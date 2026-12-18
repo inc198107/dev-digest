@@ -1,6 +1,6 @@
 # Spec: Export to CI
 Spec ID: SPEC-07
-Status: approved
+Status: implemented
 Supersedes: `specs/devdigest-mcp.md`, one rule only: "for `status = done` the `review` field is not null"
 (`specs/devdigest-mcp.md:74`, `:279`) now applies to runs with `source = local`. A CI run returns
 `review: null` (AC-146). The rest of that spec is unchanged.

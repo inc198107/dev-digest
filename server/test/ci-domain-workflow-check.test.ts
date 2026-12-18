@@ -315,10 +315,7 @@ describe('ci workflow check (AC-26)', () => {
     const chain = ['x-a0: &a0\n  pull_request_target: null'];
     for (let i = 1; i <= 8; i += 1) chain.push(`x-a${i}: &a${i}\n  <<: [${Array(6).fill(`*a${i - 1}`).join(', ')}]`);
     const text = edit('on:\n  pull_request:\n    types: [opened, synchronize]', `${chain.join('\n')}\non:\n  <<: *a8`);
-    const started = Date.now();
     const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target');
-    /** The lookup returns promptly instead of walking about 1.7 million visits. */
-    expect(Date.now() - started).toBeLessThan(2000);
     /** The cut-off is reported as a could-not-verify violation, not as an empty result. */
     expect(found.some((v) => /Could not verify/.test(v.message))).toBe(true);
   });

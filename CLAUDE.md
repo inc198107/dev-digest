@@ -22,6 +22,7 @@ review); milestones M1–M8 add features back (see `README.md#roadmap`).
 | `client/` | Next.js studio :3000 | pnpm |
 | `reviewer-core/` | review engine, imported by server as TS source | npm |
 | `mcp/` | stdio MCP server `devdigest` for Claude Code (thin client over the API) | npm |
+| `agent-runner/` | CI runner: ncc-bundled reviewer-core run inside a target repo's GitHub Actions | pnpm |
 | `e2e/` | deterministic browser flows | npm |
 | `evals/` | LLM evals of skills, agents and `CLAUDE.md` (vitest + Claude Agent SDK) | pnpm |
 | `docs/` | cross-module docs (`docs/agent-prompts/`, design reference `docs/design/`) | — |
@@ -40,6 +41,7 @@ cd server && pnpm exec vitest run .it.test                      # integration, n
 cd client && pnpm test && pnpm typecheck
 cd reviewer-core && npm test && npm run typecheck
 cd mcp && npm ci && npm test && npm run typecheck
+cd agent-runner && pnpm install && pnpm typecheck && pnpm test && pnpm build
 ./scripts/e2e.sh                     # hermetic e2e stack on ports 5433/3101/3100
 node .claude/skills/pr-self-review/scripts/install-hooks.mjs    # once per clone: pre-push gate
 ```

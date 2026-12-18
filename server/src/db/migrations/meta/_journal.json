@@ -134,6 +134,13 @@
       "when": 1797102468249,
       "tag": "0018_fantastic_sandman",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797597924149,
+      "tag": "0019_moaning_vindicator",
+      "breakpoints": true
     }
   ]
 }

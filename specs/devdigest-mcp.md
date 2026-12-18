@@ -71,7 +71,9 @@ In `contracts/review-api.ts`:
 - `RunDetail.status` is the new `RunStatus` enum. `agent_runs.status` can only hold these four
   values (create: running; complete: done / failed / cancelled; reaper: failed); anything else
   is corrupted data: the repository throws a plain `Error` (500) and does not call
-  `Schema.parse()`. For `status = done` the `review` field is not null.
+  `Schema.parse()`. For `status = done` of a local run (`source = 'local'`) the `review` field is
+  not null; for a CI run (`source = 'ci'`) `GET /runs/:id` returns `review: null`. SPEC-07 AC-146
+  (`specs/export-to-ci.md`) supersedes this rule for CI runs.
 - Existing routes the MCP reuses, unchanged: `GET /agents`, `GET /repos`, `GET /repos/:id/pulls`,
   `GET /pulls/:id`, `GET /pulls/:id/runs/active`, `POST /pulls/:id/review` (10/min),
   `GET /pulls/:id/reviews`, `GET /repos/:id/conventions`. Not used: SSE `/runs/:id/events`,
@@ -276,7 +278,9 @@ API (server + shared)
       never reaches the `/pulls/:id` handler. Tests: server-unit, server-integration.
 - [ ] R3 `GET /runs/:id` returns `RunDetail` (enum status, error, times, cost, agent, `pr_id`,
       `repo_full_name`, `pr_number`, `review: ReviewRecord | null`), workspace-scoped: another
-      workspace's run is 404, a non-uuid is 422, and `review` is not null when `status = done`.
+      workspace's run is 404, a non-uuid is 422, and `review` is not null when `status = done`
+      for a local run (`source = 'local'`); for a CI run (`source = 'ci'`) `review` is null
+      (SPEC-07 AC-146, `specs/export-to-ci.md`, supersedes this for CI runs).
       Tests: server-unit, server-integration.
 - [ ] R4 The new contracts (`RepoFullName`, `PullLookupQuery`, `PullLookupNotFoundReason`,
       `PullLookupResult`, `RunStatus`, `RunDetail`) are identical in both copies of shared;

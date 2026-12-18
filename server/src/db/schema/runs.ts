@@ -1,11 +1,23 @@
-import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  text,
+  integer,
+  jsonb,
+  timestamp,
+  doublePrecision,
+  index,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core';
 import { workspaces } from './core';
 import { agents } from './agents';
 import { pullRequests } from './pulls';
 
 // ============================================================ Observability
 
-export const agentRuns = pgTable('agent_runs', {
+export const agentRuns = pgTable(
+  'agent_runs',
+  {
   id: uuid('id').primaryKey().defaultRandom(),
   workspaceId: uuid('workspace_id')
     .notNull()
@@ -34,7 +46,15 @@ export const agentRuns = pgTable('agent_runs', {
   /** Groups the runs launched by one `POST /pulls/:id/review` (the PR-list Cost
    *  column sums the latest batch). Null on runs older than migration 0010. */
   batchId: uuid('batch_id'),
-});
+  /** The multi-agent run this run belongs to (SPEC-06); null for single-agent runs. */
+  multiAgentRunId: uuid('multi_agent_run_id').references((): AnyPgColumn => multiAgentRuns.id, {
+    onDelete: 'set null',
+  }),
+  },
+  (t) => ({
+    multiAgentRunIdx: index('agent_runs_multi_agent_run_idx').on(t.multiAgentRunId),
+  }),
+);
 
 /** Whole trace of one run as a SINGLE jsonb document. */
 export const runTraces = pgTable('run_traces', {
@@ -53,4 +73,10 @@ export const multiAgentRuns = pgTable('multi_agent_runs', {
     .notNull()
     .references(() => pullRequests.id, { onDelete: 'cascade' }),
   ranAt: timestamp('ran_at', { withTimezone: true }).defaultNow().notNull(),
+  /** Set when the last column reaches a terminal status; null while running. */
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  /** The multi-agent run this one retries (SPEC-06); null for a first attempt. */
+  retryOfId: uuid('retry_of_id').references((): AnyPgColumn => multiAgentRuns.id, {
+    onDelete: 'set null',
+  }),
 });

@@ -35,6 +35,8 @@ const EnvSchema = z.object({
   API_PORT: z.coerce.number().int().default(3001),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
+  /** CI runner build directory whose files are exported (SPEC-07). Not a secret. Default ../agent-runner/dist. */
+  DEVDIGEST_RUNNER_DIST_DIR: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
@@ -50,6 +52,8 @@ export type AppConfig = {
   webPort: number;
   /** Absolute path where repos are cloned (~/.devdigest/workspace by default). */
   cloneDir: string;
+  /** Absolute path to the agent-runner build directory exported to CI (DEVDIGEST_RUNNER_DIST_DIR; default ../agent-runner/dist). */
+  ciRunnerDistDir: string;
   /** Absolute path to the writable secrets store (BYO keys from the UI). */
   secretsPath: string;
   nodeEnv: 'development' | 'test' | 'production';
@@ -125,12 +129,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const cloneDirRaw =
     parsed.DEVDIGEST_CLONE_DIR ?? join(homedir(), '.devdigest', 'workspace');
   const cloneDir = isAbsolute(cloneDirRaw) ? cloneDirRaw : resolve(process.cwd(), cloneDirRaw);
+  const runnerDistRaw = parsed.DEVDIGEST_RUNNER_DIST_DIR ?? '../agent-runner/dist';
+  const ciRunnerDistDir = isAbsolute(runnerDistRaw) ? runnerDistRaw : resolve(process.cwd(), runnerDistRaw);
   const contextFolders = parseContextFolders(parsed.PROJECT_CONTEXT_FOLDERS);
   return {
     databaseUrl: parsed.DATABASE_URL,
     apiPort: parsed.API_PORT,
     webPort: parsed.WEB_PORT,
     cloneDir,
+    ciRunnerDistDir,
     secretsPath: join(homedir(), '.devdigest', 'secrets.json'),
     nodeEnv: parsed.NODE_ENV,
     logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : 'info'),

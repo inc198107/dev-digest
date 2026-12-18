@@ -321,9 +321,22 @@ export const PrCommentInput = z.object({
 export type PrCommentInput = z.infer<typeof PrCommentInput>;
 
 // ---- Run request (review trigger; owned by A2, contract lives here) ----
+/**
+ * `agentId`, `agentIds` and `all` are mutually exclusive and `retryOf` is allowed only with
+ * `agentIds`; the service enforces those rules (400 `invalid_run_request`), not this schema.
+ */
 export const RunRequest = z.object({
   agentId: z.string().optional(),
+  /** Multi-agent run: 1 to 8 distinct agent uuids (a violation is a 422). */
+  agentIds: z
+    .array(z.string().uuid())
+    .min(1)
+    .max(8)
+    .refine((ids) => new Set(ids).size === ids.length, { message: "agentIds must not contain duplicates" })
+    .optional(),
   all: z.boolean().optional(),
+  /** Id of the multi-agent run this run retries (a uuid). */
+  retryOf: z.string().uuid().optional(),
 });
 export type RunRequest = z.infer<typeof RunRequest>;
 

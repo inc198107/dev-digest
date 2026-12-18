@@ -6,7 +6,7 @@ import { loadSkillBodies } from './skills.js';
 import { resolvePrContext, type CiEnv } from './context.js';
 import { parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
 import { fetchPrDiff, postGithubReview, postPrComment, type FetchLike } from './github.js';
-import { buildResultArtifact } from './artifact.js';
+import { buildResultArtifact, PLACEHOLDER_PROVENANCE, type ArtifactProvenance } from './artifact.js';
 import { RunnerError } from './errors.js';
 
 /**
@@ -44,6 +44,8 @@ export interface RunCiDeps {
   postAs: PostAs;
   /** Absolute path to write the `CiResultArtifact` JSON to. */
   resultPath: string;
+  /** Provenance for the artifact; defaults to a placeholder until the CI env/event is read. */
+  provenance?: ArtifactProvenance;
   fetchImpl?: FetchLike;
   readFile?: typeof readFileSync;
   readDir?: typeof readdirSync;
@@ -145,6 +147,20 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       durationMs,
       agent: manifest.name,
       prNumber: ctx.prNumber,
+      repo: `${ctx.owner}/${ctx.repo}`,
+      provenance: deps.provenance ?? PLACEHOLDER_PROVENANCE,
+      verdict: payload.event,
+      blockers,
+      gateTriggered: triggered,
+      ciFailOn: manifest.ci_fail_on,
+      provider: manifest.provider,
+      model: manifest.model,
+      agentVersion: manifest.version ?? null,
+      skillVersions: manifest.skill_versions ?? null,
+      tokensIn: outcome.tokensIn,
+      tokensOut: outcome.tokensOut,
+      score: outcome.review.score,
+      grounding: outcome.grounding,
     });
     writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
 

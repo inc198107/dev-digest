@@ -1,16 +1,25 @@
 import { z } from 'zod';
 import { Severity } from './findings.js';
+import { FindingRecord } from './review-api.js';
 
 /**
  * A5 — Observability / Multi-agent contracts (L07).
  *
  * These are NEW contracts (A5 owns this file; the barrel re-exports it). They
  * sit alongside A2's `review-api.ts`:
- *   - MultiAgentRun        the response of POST /pulls/:id/multi-agent-run
+ *   - MultiAgentRun        the response of GET /multi-agent-runs/:id
+ *   - MultiAgentRunSummary one row of GET /pulls/:id/multi-agent-runs
+ *   - MultiAgentCancelResult  the response of POST /multi-agent-runs/:id/cancel
+ *   - AgentRunEstimate     one row of GET /agents/run-estimates
  *   - AgentColumn          one agent's column in the multi-agent view
- *   - Conflict / ConflictTake  where agents disagree on the same file:line
+ *   - FindingGroup / GroupTake  findings of several agents on the same place
  *   - AgentStats           per-agent quality aggregates (GET /agents/:id/stats)
  *   - CuratorResult        the cross-session memory curator outcome
+ *
+ * The multi-agent run is started by POST /pulls/:id/review (RunRequest.agentIds);
+ * the routes are POST /pulls/:id/review, GET /multi-agent-runs/:id,
+ * GET /pulls/:id/multi-agent-runs, POST /multi-agent-runs/:id/cancel and
+ * GET /agents/run-estimates.
  *
  * The single-document run trace itself stays in `contracts/trace.ts` (RunTrace).
  */
@@ -19,71 +28,116 @@ import { Severity } from './findings.js';
 // Multi-Agent Review
 // ---------------------------------------------------------------------------
 
-/** A finding as surfaced in a multi-agent column (subset of FindingRecord). */
-export const AgentColumnFinding = z.object({
-  id: z.string(),
-  severity: Severity,
-  category: z.string(),
-  title: z.string(),
-  file: z.string(),
-  start_line: z.number().int(),
-  kind: z.string().nullish(),
-});
-export type AgentColumnFinding = z.infer<typeof AgentColumnFinding>;
+/** Status of one agent run (one column) inside a multi-agent run. */
+export const MultiAgentColumnStatus = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
+export type MultiAgentColumnStatus = z.infer<typeof MultiAgentColumnStatus>;
 
 /** One agent's result column in the multi-agent review. */
 export const AgentColumn = z.object({
   run_id: z.string(),
-  agent_id: z.string(),
-  agent_name: z.string(),
+  agent_id: z.string().nullable(),
+  agent_name: z.string().nullable(),
   provider: z.string().nullable(),
   model: z.string().nullable(),
-  status: z.enum(['done', 'failed', 'running']),
+  status: MultiAgentColumnStatus,
+  error: z.string().nullable(),
   verdict: z.string().nullable(),
-  score: z.number().int().nullable(),
   summary: z.string().nullable(),
+  grounding: z.string().nullable(),
+  review_id: z.string().nullable(),
+  score: z.number().int().nullable(),
   duration_ms: z.number().int().nullable(),
+  tokens_in: z.number().int().nullable(),
+  tokens_out: z.number().int().nullable(),
   cost_usd: z.number().nullable(),
-  findings: z.array(AgentColumnFinding),
+  /** The column's findings, with attribution. */
+  findings: z.array(FindingRecord),
 });
 export type AgentColumn = z.infer<typeof AgentColumn>;
 
-/** One agent's stance on a contended file:line. */
-export const ConflictTake = z.object({
-  agent_id: z.string(),
-  persona: z.string(),
-  /** Severity if the agent flagged it, or 'ignored' when it did not. */
-  verdict: z.union([Severity, z.literal('ignored')]),
-  note: z.string(),
+/** One agent run's stance on a finding group. */
+export const GroupTake = z.object({
+  run_id: z.string(),
+  agent_id: z.string().nullable(),
+  agent_name: z.string().nullable(),
+  stance: z.enum(['flagged', 'did_not_flag', 'no_result']),
+  finding_id: z.string().nullable(),
+  severity: Severity.nullable(),
+  run_status: MultiAgentColumnStatus,
 });
-export type ConflictTake = z.infer<typeof ConflictTake>;
+export type GroupTake = z.infer<typeof GroupTake>;
 
 /**
- * A conflict = a file:line that at least one agent flagged and at least one
- * other agent (that also reviewed) did NOT, OR where agents assigned divergent
- * severities. Computed from persisted findings; not stored.
+ * Findings of several agent runs on the same place. Computed on read; not stored.
+ * `takes` has one entry per column, in column order.
  */
-export const Conflict = z.object({
+export const FindingGroup = z.object({
+  /** Id of the group's first finding. */
+  id: z.string(),
   file: z.string(),
-  line: z.number().int(),
+  start_line: z.number().int(),
+  end_line: z.number().int(),
   title: z.string(),
-  takes: z.array(ConflictTake),
+  max_severity: Severity,
+  flagged_count: z.number().int(),
+  is_conflict: z.boolean(),
+  /** At most one finding per agent run. */
+  findings: z.array(FindingRecord),
+  takes: z.array(GroupTake),
 });
-export type Conflict = z.infer<typeof Conflict>;
+export type FindingGroup = z.infer<typeof FindingGroup>;
 
-/** Response of POST /pulls/:id/multi-agent-run and GET /pulls/:id/multi-agent. */
+/** Overall status of a multi-agent run. */
+export const MultiAgentRunStatus = z.enum(['running', 'done', 'partial', 'failed']);
+export type MultiAgentRunStatus = z.infer<typeof MultiAgentRunStatus>;
+
+/** Response of GET /multi-agent-runs/:id. */
 export const MultiAgentRun = z.object({
   id: z.string(),
   pr_id: z.string(),
-  pr_number: z.number().int().nullish(),
+  repo_id: z.string(),
+  pr_number: z.number().int(),
+  pr_title: z.string(),
   ran_at: z.string(),
+  completed_at: z.string().nullable(),
+  retry_of_id: z.string().nullable(),
+  status: MultiAgentRunStatus,
   agent_count: z.number().int(),
-  total_duration_ms: z.number().int(),
+  wall_clock_ms: z.number().int().nullable(),
+  total_tokens: z.number().int(),
   total_cost_usd: z.number().nullable(),
   columns: z.array(AgentColumn),
-  conflicts: z.array(Conflict),
+  groups: z.array(FindingGroup),
 });
 export type MultiAgentRun = z.infer<typeof MultiAgentRun>;
+
+/** One row of GET /pulls/:id/multi-agent-runs. */
+export const MultiAgentRunSummary = z.object({
+  id: z.string(),
+  pr_id: z.string(),
+  ran_at: z.string(),
+  completed_at: z.string().nullable(),
+  status: MultiAgentRunStatus,
+  agent_count: z.number().int(),
+  wall_clock_ms: z.number().int().nullable(),
+  total_cost_usd: z.number().nullable(),
+  retry_of_id: z.string().nullable(),
+});
+export type MultiAgentRunSummary = z.infer<typeof MultiAgentRunSummary>;
+
+/** Response of POST /multi-agent-runs/:id/cancel. */
+export const MultiAgentCancelResult = z.object({ cancelled: z.number().int() });
+export type MultiAgentCancelResult = z.infer<typeof MultiAgentCancelResult>;
+
+/** One row of GET /agents/run-estimates: medians over the agent's recent runs. */
+export const AgentRunEstimate = z.object({
+  agent_id: z.string(),
+  model: z.string(),
+  sample_size: z.number().int().min(0).max(10),
+  median_duration_ms: z.number().int().nullable(),
+  median_cost_usd: z.number().nullable(),
+});
+export type AgentRunEstimate = z.infer<typeof AgentRunEstimate>;
 
 // ---------------------------------------------------------------------------
 // Per-agent Stats (GET /agents/:id/stats)

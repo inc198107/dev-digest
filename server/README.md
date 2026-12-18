@@ -83,6 +83,9 @@ flowchart TB
   subgraph Evals["Evals"]
     evalMod["eval<br/>POST /findings/:id/eval-case · GET /agents/:id/eval-cases · GET|PUT|DELETE /eval-cases/:id · POST /eval-cases/:id/confirm<br/>POST|GET /agents/:id/eval-runs (POST 202, 5/min) · GET /eval-runs/compare · GET /eval-runs/:id · POST /eval-runs/:id/cancel · PUT /eval-runs/:id/verdicts · GET /evals/dashboard"]
   end
+  subgraph CI["Export to CI"]
+    ciMod["ci<br/>GET /agents/:id/ci · GET /ci/repo-check (30/min) · POST /agents/:id/export-ci/preview (30/min) · POST /agents/:id/export-ci (201, 5/min) · POST /agents/:id/export-ci/zip (30/min)<br/>GET /ci/runs · POST /ci/refresh (6/min)"]
+  end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
   end
@@ -154,6 +157,53 @@ state lives only in Postgres (`eval_cases`, `eval_runs`, `eval_run_results`). Th
 `background` function (`ContainerOverrides.evalBackground`, default a detached `task().catch`), not to
 `JobRunner` and not to `RunBus`. Cancel flags are in-memory, so one API instance per DB. On boot
 `app.ts` calls `evalRunsService.reapInterrupted()`, which marks every run left `running` as `interrupted`.
+
+## Export to CI (non-obvious)
+
+`modules/ci/` registers 7 routes (5 in `http/export-routes.ts`, 2 in `http/runs-routes.ts`), all
+workspace-scoped and using the shared error envelope. It exports an agent as a GitHub Actions check
+(`devdigest-review`) into a target repository, then reads the workflow runs back from GitHub. Module
+architecture, the install and refresh flows and the ingest rules: [`docs/export-to-ci.md`](docs/export-to-ci.md).
+Spec: `../specs/export-to-ci.md`. The runner that executes in the target repo is `../agent-runner/README.md`.
+
+| Route | Notes |
+|-------|-------|
+| `GET /agents/:id/ci` | `AgentCiState`: `exportable` (+ `not_exportable_reason` `agent_disabled \| provider_not_supported`), `runner_available`, current `workflow_version` and the agent's installations with `up_to_date` (`null` when the runner is not built) and `last_run`. Reads the database and the runner build, no GitHub call. 404 for an unknown agent |
+| `GET /ci/repo-check?repo=owner/name&agent_id=` | `CiRepoCheck`: repository info (`can_push`, `default_branch`, …), `mode` (`install \| update \| blocked`), `blocked_reason` (`other_agent_installed \| no_push`), `installed_agent` and `openrouter_secret` (`set \| not_set \| unknown`). 30 per minute |
+| `POST /agents/:id/export-ci/preview` | `CiExportPreview`: the files of the export (`manifest`, `skill`, `memory`, `runner`, `workflow`; `contents` is `null` for runner files), `generated_workflow`, `runner` (`available`, `digest`) and workflow `violations`. Body `CiExportInput`: `repo`, `target` (default `gha`), `post_as` (`github_review` default, `pr_comment`, `none`), `triggers` (default `opened`+`synchronize`; both are mandatory, `reopened` is optional), optional `base` and an optional edited `workflow` (≤ 20000 chars). Does not need the runner build. 30 per minute |
+| `POST /agents/:id/export-ci` | 201 `CiExport` (`installation`, `files`, `pr_url`). One commit to branch `devdigest/ci`, then a pull request titled "Add DevDigest CI review" (an open one is reused), then the database rows in one transaction. Needs the runner build and no workflow violations. 5 per minute |
+| `POST /agents/:id/export-ci/zip` | `application/zip` attachment `devdigest-ci-<agent-slug>.zip` with the same files. Writes nothing to GitHub or the database. Needs the runner build and no workflow violations. 30 per minute |
+| `GET /ci/runs` | `CiRunsPage`, newest first, from the database only. Query: `agent_id`, `repo`, `status` (`running \| completed \| failed \| unverified`), `range` (`24h \| 7d \| 30d \| all`, default `all`), `cursor`, `limit` (1 to 100, default 50). Carries `workspace_has_runs` and `workspace_has_installations` |
+| `POST /ci/refresh` | `CiRefreshResult`: `refreshed_at`, `installations_checked`, `ingested`, `unverified`, `failed`, `running`, `errors[]`. Optional body `{ agent_id }`; the body may be omitted. Calls GitHub. 6 per minute |
+
+Error reasons (`details.reason` of the envelope), as thrown by the code:
+
+| Status | `code` | `details.reason` | When |
+|--------|--------|------------------|------|
+| 404 | `not_found` | none | unknown agent (all agent routes, `GET /ci/runs?agent_id=`, `POST /ci/refresh` with `agent_id`) |
+| 404 | `not_found` | `repo_not_found` | GitHub says the repository is missing or not accessible (also for a 403 on the repository call) |
+| 404 | `not_found` | `not_found` | another GitHub resource is missing |
+| 409 | `conflict` | `other_agent_installed` | the repository already has another agent installed (`details` carries `agent_id`, `agent_name`) |
+| 409 | `conflict` | `install_in_progress` | an install for the same workspace and repository is already running (in-memory lock) |
+| 422 | `validation_error` | `agent_disabled` · `provider_not_supported` · `target_not_supported` | the agent is disabled, its provider is not `openrouter`, or `target` is not `gha` |
+| 422 | `validation_error` | `workflow_violations` | the workflow breaks a safety rule; `details.violations[]` has `rule` (`pull_request_target`, `permissions`, `unpinned_action`, `foreign_secret`, `untrusted_interpolation`, `fork_guard`), `line`, `message`. Install and zip only; the preview returns them in its body |
+| 422 | `validation_error` | `workflow_too_long` | edited workflow over 20000 characters |
+| 422 | `validation_error` | `runner_bundle_missing` | `agent-runner/dist` is not built (install, zip) |
+| 422 | `validation_error` | `invalid_cursor` | malformed `cursor` on `GET /ci/runs` |
+| 422 | `validation_error` | `github_token_missing` | no `GITHUB_TOKEN` in `SecretsProvider` |
+| 422 | `validation_error` | `github_workflow_scope_missing` | GitHub refused to write workflow files: the token needs the `workflow` scope |
+| 502 | `external_service_error` | `rate_limited` | GitHub rate limit; `details.retry_at` is an ISO time |
+| 502 | `external_service_error` | `unavailable` · `forbidden` | GitHub 5xx or no answer; GitHub 401/403 |
+
+`POST /ci/refresh` does not fail on a GitHub problem with one repository: it reports it in `errors[]`
+(`code` `not_found | forbidden | rate_limited | unavailable`, `retry_at` only for `rate_limited`) and goes
+on, except that a rate limit stops the loop. Refreshes of one workspace run one after another (in-memory chain),
+and the install lock is in memory too, so one API instance per DB applies here as well.
+
+Export and refresh need `GITHUB_TOKEN` (Settings → API keys); it is read through `SecretsProvider` only.
+The `ci_installations` and `ci_runs` tables come from migration `0000`. The export reads the built runner from
+`DEVDIGEST_RUNNER_DIST_DIR` (see Environment). Tests: unit files `test/ci-*.test.ts`; `test/ci-api.it.test.ts`,
+`test/ci-store.it.test.ts` and `test/ci-run-detail.it.test.ts` need Docker (not run when this section was written).
 
 ## Blast Radius (non-obvious)
 
@@ -227,6 +277,7 @@ Execution (`run-executor.ts`, `application/run-queue.ts`):
 | `INTENT_EXTERNAL_FETCH` | `true` | intent layer: fetch external https links of a PR description; `false` blocks them |
 | `DEVDIGEST_PROMPT_LOG` | `off` | `verbose` adds per-file / per-reference metadata to the prompt-composition log; ignored when `NODE_ENV=production` |
 | `PROJECT_CONTEXT_FOLDERS` | `specs,docs,insights` | comma-separated top-level repo folders scanned for project-context markdown; an empty value or a name containing `/`, `\` or `..` falls back to the default and logs a warning at startup |
+| `DEVDIGEST_RUNNER_DIST_DIR` | `../agent-runner/dist` | build output of `agent-runner` that Export to CI embeds as `.devdigest/runner/`; relative paths resolve against the server's working directory. A directory without `index.js` and `package.json` counts as "runner not built" |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
 

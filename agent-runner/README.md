@@ -80,6 +80,13 @@ pnpm build          # ncc build src/index.ts -o dist  →  dist/index.js
 `dist/` and `node_modules/` are git-ignored — `dist/index.js` is a generated
 artifact, regenerate it with `pnpm build`.
 
+**Build output.** `pnpm build` writes `dist/index.js`, one chunk `<n>.index.js` (for example `300.index.js`)
+and `dist/package.json` (`{"type":"module"}`). Every file in `dist/` is exported into `.devdigest/runner/` of the
+target repo; shipping only `index.js` breaks the run. The server reads this directory from
+`DEVDIGEST_RUNNER_DIST_DIR` (default `../agent-runner/dist`) and treats it as built only when `index.js` and
+`package.json` are in its root; without a build, install and zip answer 422 `runner_bundle_missing`
+(see `../server/docs/export-to-ci.md`).
+
 ## Runtime environment (set by the target repo's workflow)
 
 The runner reads these directly from `process.env`. This is the **correct and
@@ -92,15 +99,35 @@ there is no `SecretsProvider` / DI graph to inject from (see `CLAUDE.md`).
 | `GITHUB_TOKEN` | when `post_as` ≠ `none` | fetch the diff + post the review/comment |
 | `GITHUB_REPOSITORY` | yes | `owner/name` of the target repo |
 | `PR_NUMBER` | yes¹ | PR to review |
+| `GITHUB_REPOSITORY_ID` | yes | numeric repository id, recorded in the artifact (provenance) |
+| `GITHUB_RUN_ID` | yes | workflow run id, recorded in the artifact (provenance) |
+| `GITHUB_RUN_ATTEMPT` | yes | run attempt, recorded in the artifact (provenance) |
 | `GITHUB_EVENT_PATH` | auto (GHA) | `pull_request` event payload (title/body/fork) |
 | `DEVDIGEST_DIR` | no | override the `.devdigest` dir (default: `cwd/.devdigest`) |
 | `DEVDIGEST_RESULT_PATH` | no | override artifact path (default: `cwd/devdigest-result.json`) |
-| `DEVDIGEST_POST_AS` | no | `github_review` (default) \| `pr_comment` \| `none` |
+| `DEVDIGEST_POST_AS` | no | `github_review` (default) \| `pr_comment` \| `none`; an unknown value falls back to `github_review` |
 
 ¹ Falls back to `pull_request.number` from the event payload if `PR_NUMBER` is unset.
 
 Secrets are never logged and never written to `devdigest-result.json` or any
 posted comment.
+
+### Provenance
+
+`src/provenance.ts` (`resolveProvenance`) runs first in `runCi`. The artifact (`CiResultArtifact`, schema
+version 2) records where the run happened so the studio can verify it against GitHub's own metadata:
+`repo_id`, `run_id` and `run_attempt` must be strictly positive integers from the three env vars above, and
+`head_sha` must be exactly 40 hex characters from `pull_request.head.sha` of the event payload. A missing or
+malformed value fails the run before the manifest, diff, model call, file write or post; the error names the
+variable or field, never its value. The `verdict` in the artifact is the deterministic review event
+(`APPROVE` when there are no blockers), not the model's verdict.
+
+### Redaction
+
+`src/redact.ts` builds a redactor from the values of `OPENROUTER_API_KEY` and `GITHUB_TOKEN` and replaces every
+occurrence with `***`. It is applied to the review and comment bodies, to every string field of
+`devdigest-result.json`, to the failure message and to everything the runner prints to stdout and stderr; new
+log lines must go through it. It masks exact values only, it does not detect other secrets.
 
 ## Exit codes
 

@@ -7,17 +7,6 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { ExportWizard } from "./ExportWizard";
 import { AGENT, Providers, apiError, previewOf, repoCheck, stubFetch } from "./test-utils";
-import type { WizardModel } from "./useExportWizard";
-
-vi.mock("./_components/PreviewStep", () => ({
-  PreviewStep: ({ model }: { model: WizardModel }) => (
-    <textarea
-      aria-label="Workflow editor"
-      value={model.workflowDraft ?? model.preview.data?.generated_workflow ?? ""}
-      onChange={(e) => model.setWorkflowDraft(e.target.value)}
-    />
-  ),
-}));
 
 afterEach(() => {
   cleanup();

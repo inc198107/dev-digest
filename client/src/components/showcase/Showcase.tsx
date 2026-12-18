@@ -53,6 +53,7 @@ import { ProjectContextShowcase } from "./ProjectContextShowcase";
 import { BriefShowcase } from "./BriefShowcase";
 import { EvalShowcase } from "./EvalShowcase";
 import { RunsShowcase } from "./RunsShowcase";
+import { CiRunsShowcase } from "./CiRunsShowcase";
 import contextMessages from "../../../messages/en/context.json";
 import { s } from "./styles";
 import { SEVERITIES, CATEGORIES, MODEL_OPTIONS, PEEK_FINDINGS } from "./constants";
@@ -335,6 +336,10 @@ export function Gallery() {
 
       <Group title="Multi-agent runs">
         <RunsShowcase />
+      </Group>
+
+      <Group title="CI runs">
+        <CiRunsShowcase />
       </Group>
 
       {drawer && (

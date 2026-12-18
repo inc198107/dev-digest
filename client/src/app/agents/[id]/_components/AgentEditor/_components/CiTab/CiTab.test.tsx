@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup, waitFor, within, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import type { Agent, AgentCiState, CiInstallationView, CiRun } from "@devdigest/shared";
@@ -164,7 +165,7 @@ describe("CiTab", () => {
     /** The empty state heading and body are shown. */
     expect(await screen.findByText("Not in CI yet")).toBeInTheDocument();
     expect(screen.getByText(/Deploy this agent to run automatically/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add to CI" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to CI" }));
     /** The wizard opens on the Target step with an empty repository field. */
     expect(await screen.findByLabelText("Target repository")).toHaveValue("");
   });
@@ -177,7 +178,7 @@ describe("CiTab", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     const reason = screen.getByText("Enable the agent to export it to CI");
     expect(button.getAttribute("aria-describedby")).toBe(reason.id);
-    fireEvent.click(button);
+    await userEvent.click(button);
     /** Activating a disabled action does not open the wizard. */
     expect(screen.queryByLabelText("Target repository")).not.toBeInTheDocument();
   });
@@ -215,7 +216,7 @@ describe("CiTab", () => {
     renderCi();
     /** the refresh time is shown as relative text */
     expect(await screen.findByText("Last refreshed just now")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(calls.filter((c) => c.path === "/ci/refresh")).toHaveLength(2));
   });
 
@@ -232,7 +233,7 @@ describe("CiTab", () => {
     expect(await screen.findByText("Could not refresh acme/api: boom")).toBeInTheDocument();
     /** The runs table is still rendered. */
     expect(screen.getByRole("columnheader", { name: "Repository" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(calls.filter((c) => c.path === "/ci/refresh")).toHaveLength(2));
   });
 
@@ -263,7 +264,8 @@ describe("CiTab", () => {
     /** The agent's current value is selected and the help text is linked. */
     expect(within(group).getByRole("radio", { name: "Critical" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText(/Exit non-zero when a finding at or above this severity lands/)).toBeInTheDocument();
-    fireEvent.keyDown(within(group).getByRole("radio", { name: "Critical" }), { key: "ArrowRight" });
+    within(group).getByRole("radio", { name: "Critical" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
     await waitFor(() => expect(calls.find((c) => c.method === "PUT" && c.path === "/agents/a1")).toBeDefined());
     /** The change is saved through PUT /agents/:id as ci_fail_on. */
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ ci_fail_on: "warning" });
@@ -289,7 +291,7 @@ describe("CiTab", () => {
     stub(routesFor(ciState({ installations: [installation({ up_to_date: false })] }), { "GET /ci/repo-check": { status: 500 } }));
     renderCi();
     expect(await screen.findByText("Out of date")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await userEvent.click(screen.getByRole("button", { name: "Update" }));
     /** The wizard opens with the repository of the row prefilled. */
     expect(await screen.findByLabelText("Target repository")).toHaveValue("acme/api");
   });
@@ -299,7 +301,7 @@ describe("CiTab", () => {
     renderCi();
     const enabled = await screen.findByRole("button", { name: "Update CI config" });
     expect(enabled).not.toHaveAttribute("aria-disabled");
-    fireEvent.click(enabled);
+    await userEvent.click(enabled);
     /** The wizard opens in update mode with a choice among the repositories. */
     expect(await screen.findByText("Repository to update")).toBeInTheDocument();
     cleanup();

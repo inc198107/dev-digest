@@ -13,7 +13,20 @@ import { Intent, IntentConfidence, IntentMissingContext, IntentSource, SmartDiff
  * state and the `review_id` it belongs to.
  */
 
-export const FindingRecord = Finding.extend({
+/**
+ * Which agent run produced a finding. Computed on read (nothing is stored on `findings`);
+ * every field is nullish so older payloads still validate.
+ */
+export const FindingAttribution = z.object({
+  agent_id: z.string().nullish(),
+  agent_name: z.string().nullish(),
+  run_id: z.string().nullish(),
+  multi_agent_run_id: z.string().nullish(),
+  source: z.enum(["local", "ci"]).nullish(),
+});
+export type FindingAttribution = z.infer<typeof FindingAttribution>;
+
+export const FindingRecord = Finding.extend(FindingAttribution.shape).extend({
   review_id: z.string(),
   accepted_at: z.string().nullable(),
   dismissed_at: z.string().nullable(),
@@ -57,6 +70,8 @@ export type ReviewRunTarget = z.infer<typeof ReviewRunTarget>;
 export const ReviewRunResponse = z.object({
   pr_id: z.string(),
   runs: z.array(ReviewRunTarget),
+  /** Id of the multi-agent run created for this request; null for a single-agent run. */
+  multi_agent_run_id: z.string().nullable(),
   reviews: z.array(ReviewRecord),
 });
 export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;

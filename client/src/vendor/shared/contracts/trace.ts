@@ -120,6 +120,27 @@ export const RunTrace = z.object({
     model: z.string(),
     pr: z.number().int().nullish(),
     source: z.enum(['local', 'ci']).default('local'),
+    /** Commit the run reviewed. */
+    commit_sha: z.string().nullish(),
+    /** What the run was built with (CI runs). */
+    dependencies: z
+      .object({
+        runner_version: z.string(),
+        runner_digest: z.string().nullable(),
+        skills: z.array(z.object({ slug: z.string(), version: z.number().int() })),
+      })
+      .nullish(),
+    /** Where a CI run happened. */
+    ci: z
+      .object({
+        repo: z.string(),
+        pr_number: z.number().int(),
+        github_run_id: z.number().int(),
+        run_attempt: z.number().int(),
+        job_url: z.string(),
+        workflow_version: z.number().int().nullable(),
+      })
+      .nullish(),
   }),
   stats: RunStats,
   prompt_assembly: PromptAssembly,
@@ -158,5 +179,7 @@ export const RunSummary = z.object({
   blockers: z.number().int().nullable(),
   /** USD cost of the run; null when unknown, on failed/cancelled and legacy runs. */
   cost_usd: z.number().nullable(),
+  /** Id of the multi-agent run this run belongs to; null/absent otherwise. */
+  multi_agent_run_id: z.string().nullish(),
 });
 export type RunSummary = z.infer<typeof RunSummary>;

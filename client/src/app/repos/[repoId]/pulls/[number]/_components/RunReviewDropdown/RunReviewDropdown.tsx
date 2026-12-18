@@ -102,7 +102,7 @@ export function RunReviewDropdown({
       const res = await run.mutateAsync({ prId, agentIds: ids });
       setOpen(false);
       if (ids.length >= 2 && res.multi_agent_run_id) {
-        router.push(`/repos/${repoId}/multi-agent/${res.multi_agent_run_id}`);
+        router.push(`/repos/${encodeURIComponent(repoId)}/multi-agent/${encodeURIComponent(res.multi_agent_run_id)}`);
       } else {
         onRunsStarted?.(res.runs.map((r) => r.run_id));
       }
@@ -209,7 +209,7 @@ export function RunReviewDropdown({
                 <button
                   type="button"
                   style={s.menuItem}
-                  onClick={() => go(`/repos/${repoId}/multi-agent?pr=${prNumber}`)}
+                  onClick={() => go(`/repos/${encodeURIComponent(repoId)}/multi-agent?pr=${encodeURIComponent(String(prNumber))}`)}
                 >
                   <Icon.Settings size={14} />
                   {t("runReview.configureRun")}

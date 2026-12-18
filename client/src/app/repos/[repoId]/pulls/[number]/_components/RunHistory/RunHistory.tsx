@@ -191,7 +191,7 @@ export function RunHistory({
               </div>
               {repoId && r.multi_agent_run_id && (
                 <Link
-                  href={`/repos/${repoId}/multi-agent/${r.multi_agent_run_id}`}
+                  href={`/repos/${encodeURIComponent(repoId)}/multi-agent/${encodeURIComponent(r.multi_agent_run_id)}`}
                   style={{ fontSize: 12, color: "var(--accent)" }}
                 >
                   {t("timeline.multiAgentRun")}

@@ -10,7 +10,8 @@ import { RunTraceDrawer } from "@/components/run-trace-drawer";
 import { ApiError } from "@/lib/api";
 import { useCancelMultiAgentRun, useMultiAgentRun, useRunReview } from "@/lib/hooks";
 import { useActiveRepo } from "@/lib/repo-context";
-import { formatTokens, formatWallClock } from "../../../_lib/format";
+import { formatTokens } from "../../../_lib/format";
+import { formatSeconds } from "@/lib/run-estimates";
 import { AgentDisagreements } from "../AgentDisagreements";
 import { ColumnsView } from "../ColumnsView";
 import { TabsView } from "../TabsView";
@@ -110,7 +111,7 @@ export function MultiAgentResults({
     ? t("results.meta.running")
     : run.wall_clock_ms === null
       ? t("results.meta.unknown")
-      : t("results.meta.wallClock", { seconds: formatWallClock(run.wall_clock_ms) });
+      : t("results.meta.wallClock", { seconds: formatSeconds(run.wall_clock_ms) });
   const meta = [
     `#${run.pr_number} ${run.pr_title}`,
     t("results.meta.agents", { count: run.agent_count }),

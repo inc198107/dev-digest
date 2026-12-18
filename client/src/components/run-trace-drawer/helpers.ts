@@ -1,5 +1,6 @@
 import type { LogLine } from "@devdigest/ui";
 import type { RunTrace } from "@devdigest/shared";
+import { formatSeconds as formatSecondsValue } from "@/lib/run-estimates";
 
 interface RawEvent {
   t: string;
@@ -19,7 +20,7 @@ export function traceLog(trace: RunTrace | undefined): LogLine[] {
 
 /** Seconds-formatted duration. */
 export function formatSeconds(ms: number): string {
-  return `${(ms / 1000).toFixed(1)}s`;
+  return `${formatSecondsValue(ms)}s`;
 }
 
 /** Token in→out summary (e.g. "12k→1.5k"). */

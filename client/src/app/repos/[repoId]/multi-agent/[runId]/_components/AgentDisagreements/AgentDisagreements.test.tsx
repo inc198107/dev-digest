@@ -86,6 +86,7 @@ describe("AgentDisagreements", () => {
     expect(cards.map((c) => c.id)).toEqual(["ma-group-f3", "ma-group-f1"]);
     /** The header shows file:start-end and the title of the group. */
     expect(within(cards[1]!).getByText("src/a.ts:3–12")).toBeInTheDocument();
+    /** The card heading is the group title, so the card is identifiable to assistive tech (AC-115). */
     expect(within(cards[1]!).getByRole("heading", { name: "title f1" })).toBeInTheDocument();
     /** Each cell carries the agent name as text, and a deleted agent gets the fallback. */
     expect(within(cards[1]!).getByText("Deleted agent")).toBeInTheDocument();
@@ -96,19 +97,23 @@ describe("AgentDisagreements", () => {
     render(ui(makeRun([conflict])));
     /** Severity is shown as text next to the agent's own title. */
     expect(screen.getByText("Critical")).toBeInTheDocument();
+    /** Each take shows the agent's own finding title next to the severity (AC-121). */
     expect(screen.getByText("title f1", { selector: "span" })).toBeInTheDocument();
     /** A silent done agent says "did not flag". */
     expect(screen.getByText("did not flag")).toBeInTheDocument();
     /** A failed run says "no result" plus its status text. */
     expect(screen.getByText("no result")).toBeInTheDocument();
+    /** A failed run is described by its status text, not by colour alone (AC-123). */
     expect(screen.getByText("Failed")).toBeInTheDocument();
     /** The conflict is marked with text on the card. */
     expect(screen.getAllByText("Where agents disagree").length).toBeGreaterThan(1);
     /** The rationale is collapsed first. */
     expect(screen.queryByText(/rationale f1/)).not.toBeInTheDocument();
     const button = screen.getAllByRole("button", { name: "Show rationale" })[0]!;
+    /** Before activation the rationale toggle reports itself as collapsed (AC-124). */
     expect(button).toHaveAttribute("aria-expanded", "false");
     await user.click(button);
+    /** After activation the toggle reports expanded so assistive tech follows the change (AC-124). */
     expect(button).toHaveAttribute("aria-expanded", "true");
     /** Rationale markup is shown as plain text, never as HTML. */
     expect(screen.getByText("rationale f1 <b>plain</b>")).toBeInTheDocument();
@@ -121,13 +126,16 @@ describe("AgentDisagreements", () => {
     const sw = screen.getByRole("switch", { name: "Show only conflicts" });
     /** The switch is off when the block opens. */
     expect(sw).toHaveAttribute("aria-checked", "false");
+    /** With the filter off, every group is listed, agreeing ones included (AC-126). */
     expect(screen.getAllByRole("article")).toHaveLength(2);
     await user.click(sw);
+    /** Flipping the switch reports the new filter value to the owner of the state (AC-127). */
     expect(onChange).toHaveBeenCalledWith(true);
 
     rerender(ui(makeRun([agree, conflict]), { onlyConflicts: true }));
     /** With the filter on, only conflict groups remain. */
     expect(screen.getByRole("switch", { name: "Show only conflicts" })).toHaveAttribute("aria-checked", "true");
+    /** With the filter on, only the conflict group stays and the agreeing one is hidden (AC-128). */
     expect(screen.getAllByRole("article").map((c) => c.id)).toEqual(["ma-group-f1"]);
 
     rerender(ui(makeRun([agree]), { onlyConflicts: true }));
@@ -139,6 +147,7 @@ describe("AgentDisagreements", () => {
     render(ui(makeRun([], false), { onlyConflicts: true }));
     /** Zero findings in every column wins over the filter message. */
     expect(screen.getByText("No findings from any agent.")).toBeInTheDocument();
+    /** When no agent flagged anything no group card is rendered at all (AC-130). */
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 
@@ -149,6 +158,7 @@ describe("AgentDisagreements", () => {
     const card = document.getElementById("ma-group-f1")!;
     /** The requested card receives focus and is scrolled into view. */
     expect(card).toHaveFocus();
+    /** The focus request scrolls the card into view so the user sees the target group (AC-133). */
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 

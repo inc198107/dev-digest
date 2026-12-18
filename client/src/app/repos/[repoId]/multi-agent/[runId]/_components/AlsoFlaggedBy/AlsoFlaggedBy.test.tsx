@@ -127,7 +127,9 @@ describe("AlsoFlaggedBy", () => {
     /** Only the other agent that flagged the group gets a chip; the one that did not flag is skipped. */
     expect(screen.getByText("Also flagged by")).toBeInTheDocument();
     const chips = screen.getAllByRole("button");
+    /** Exactly one chip is rendered: the other flagging agent (AC-132). */
     expect(chips).toHaveLength(1);
+    /** The chip's accessible name tells a screen-reader user which agent it leads to (AC-132). */
     expect(chips[0]).toHaveAccessibleName("Go to the group also flagged by Agent 1");
     fireEvent.click(chips[0]!);
     /** Activation hands the group id to the caller, which owns focus and filters. */
@@ -140,6 +142,7 @@ describe("AlsoFlaggedBy", () => {
     setup(run);
     /** A finding flagged only by its own agent has no label and no chips. */
     expect(screen.queryByText("Also flagged by")).not.toBeInTheDocument();
+    /** A finding flagged only by its own agent offers no navigation buttons (AC-132). */
     expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 });

@@ -265,6 +265,7 @@ describe('multi-agent run executor', () => {
     await running;
     /** Never more than the cap in flight, and the start order is the request order. */
     expect(h.llm.maxInFlight).toBeLessThanOrEqual(4);
+    /** Agents start strictly in request order, so a slow agent cannot be overtaken by a later one in the queue (AC-19). */
     expect(h.llm.started).toEqual([0, 1, 2, 3, 4, 5]);
     /** Every run finished. */
     expect([...h.repo.status.values()]).toEqual(Array(6).fill('done'));
@@ -275,6 +276,7 @@ describe('multi-agent run executor', () => {
     await h.run();
     /** One `git.diff` attempt and one intent resolution for the whole request. */
     expect(h.counts.diff).toBe(1);
+    /** The PR intent is resolved once for the whole request, not once per agent (AC-20). */
     expect(h.counts.intent).toBe(1);
     /** Each agent still made its own model call. */
     expect(h.llm.started.slice().sort()).toEqual([0, 1, 2]);
@@ -291,6 +293,7 @@ describe('multi-agent run executor', () => {
     ]);
     /** Each failure keeps its own reason. */
     expect(h.repo.errors.get('run-0')).toContain('missing key');
+    /** The rate-limited run records its own HTTP 429 reason, not the other agent's missing-key text (AC-21). */
     expect(h.repo.errors.get('run-1')).toContain('429');
   });
 
@@ -328,6 +331,7 @@ describe('multi-agent run executor', () => {
     expect(h.counts.llmResolved).toBe(5);
     /** The run stays cancelled and its trace says why it never started. */
     expect(h.repo.status.get('run-4')).toBe('cancelled');
+    /** The trace of a never-started run explains why it has no model call (AC-23). */
     expect(h.repo.traces.get('run-4')?.log.some((l) => l.msg === 'Cancelled before start')).toBe(true);
     /** The other agents are done. */
     expect(['run-0', 'run-1', 'run-2', 'run-3', 'run-5'].map((id) => h.repo.status.get(id))).toEqual(
@@ -340,9 +344,11 @@ describe('multi-agent run executor', () => {
     await h.run();
     /** Every run failed and none called the model. */
     expect([...h.repo.status.values()]).toEqual(['failed', 'failed', 'failed']);
+    /** When the shared diff fails to load, no agent reaches the model, so no tokens are spent (AC-24). */
     expect(h.llm.started).toEqual([]);
     /** One shared reason. */
     expect(new Set(h.repo.errors.values()).size).toBe(1);
+    /** The shared failure text names the diff load and the underlying cause, so the user sees why every column failed (AC-24). */
     expect(h.repo.errors.get('run-0')).toBe('Failed to load PR diff: db is down');
     /** The parent is completed after the failure too. */
     expect(h.repo.parentCalls).toBeGreaterThan(0);
@@ -354,8 +360,11 @@ describe('multi-agent run executor', () => {
     const trace = h.repo.traces.get('run-0')!;
     /** Usage, cost and the grounding summary are recorded. */
     expect(trace.stats.tokens_in).toBeGreaterThan(0);
+    /** Output tokens are recorded in the run trace, so per-agent usage is visible (AC-25). */
     expect(trace.stats.tokens_out).toBeGreaterThan(0);
+    /** Cost is recorded in the run trace, so the multi-agent total can be summed (AC-25). */
     expect(trace.stats.cost_usd).toBeGreaterThan(0);
+    /** The grounding summary shows that one of the two findings survived the gate (AC-25). */
     expect(trace.stats.grounding).toBe('1/2 passed');
     /** The dropped finding has its own log line with the title. */
     expect(trace.log.some((l) => l.msg.startsWith('grounding dropped "Phantom finding"'))).toBe(true);
@@ -370,6 +379,7 @@ describe('multi-agent run executor', () => {
     expect(own).toContain('Starting review with agent "Agent 0" (openai/gpt-4.1)');
     /** Nothing mentions the other agent, in the trace or in the stream. */
     expect(own.some((m) => m.includes('Agent 1'))).toBe(false);
+    /** The Live log stream of one run never carries another agent's messages when runs execute in parallel (AC-26). */
     expect(live.some((m) => m.includes('Agent 1'))).toBe(false);
   });
 
@@ -386,6 +396,7 @@ describe('multi-agent run executor', () => {
     await h.run();
     /** No multi-agent run, nothing to complete. */
     expect(h.repo.parentCalls).toBe(0);
+    /** A single-agent request still runs and finishes normally without a parent row (AC-27). */
     expect(h.repo.status.get('run-0')).toBe('done');
   });
 
@@ -394,6 +405,7 @@ describe('multi-agent run executor', () => {
     await h.run();
     /** Nothing stays tracked after the request ends. */
     expect(h.queue.isActive('run-0')).toBe(false);
+    /** The second run is forgotten as well, so the queue does not leak entries between requests (AC-18). */
     expect(h.queue.isActive('run-1')).toBe(false);
   });
 });

@@ -81,23 +81,28 @@ describe("useMultiAgentRun", () => {
       let state = makeRun("running");
       const calls = stubFetch({ [`GET /multi-agent-runs/${RUN}`]: () => [200, state] });
       const { result } = renderHook(() => useMultiAgentRun(RUN), { wrapper });
+      /** While the run is running the hook exposes the running status (AC-93). */
       await waitFor(() => expect(result.current.data?.status).toBe("running"));
+      /** The first read costs exactly one request before any polling interval elapses (AC-93). */
       expect(calls).toHaveLength(1);
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3000);
       });
+      /** A running run is polled again within the 3 s interval (AC-93). */
       await waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2));
 
       state = makeRun(terminal);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3000);
       });
+      /** Once the API reports a terminal status the hook exposes it (AC-93). */
       await waitFor(() => expect(result.current.data?.status).toBe(terminal));
       const settled = calls.length;
       await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
       });
+      /** After a terminal status polling stops, so no further requests are made (AC-93). */
       expect(calls).toHaveLength(settled);
     },
   );
@@ -105,8 +110,10 @@ describe("useMultiAgentRun", () => {
   it("does not retry a 404", async () => {
     const calls = stubFetch({});
     const { result } = renderHook(() => useMultiAgentRun("missing"), { wrapper });
+    /** A missing run surfaces as an error to the page instead of staying pending. */
     await waitFor(() => expect(result.current.isError).toBe(true));
     await new Promise((r) => setTimeout(r, 50));
+    /** A 404 is not retried: exactly one request is made, so the not-found state appears quickly. */
     expect(keysOf(calls)).toEqual(["GET /multi-agent-runs/missing"]);
   });
 });
@@ -116,7 +123,9 @@ describe("useRunEstimates", () => {
     const rows = [{ agent_id: "a1", model: "m", sample_size: 3, median_duration_ms: 1000, median_cost_usd: 0.01 }];
     const calls = stubFetch({ "GET /agents/run-estimates": () => [200, rows] });
     const { result } = renderHook(() => useRunEstimates(), { wrapper });
+    /** The hook returns the estimate rows exactly as the API sent them. */
     await waitFor(() => expect(result.current.data).toEqual(rows));
+    /** Estimates are read with a single GET to the run-estimates endpoint. */
     expect(keysOf(calls)).toEqual(["GET /agents/run-estimates"]);
   });
 });
@@ -129,6 +138,7 @@ describe("useCancelMultiAgentRun", () => {
     await act(async () => {
       await result.current.mutateAsync(RUN);
     });
+    /** Cancelling refreshes only the cancelled run's own cache entry, not other runs. */
     expect(spy).toHaveBeenCalledWith({ queryKey: ["multi-agent-run", RUN] });
   });
 });
@@ -143,9 +153,12 @@ describe("useRunReview", () => {
     await act(async () => {
       data = (await result.current.mutateAsync({ prId: PR, agentIds: ["a1", "a2"], retryOf: "ma-1" })) as typeof response;
     });
+    /** The request body carries the selected agent ids and the retry-of id the API expects. */
     expect(calls[0]?.body).toEqual({ agentIds: ["a1", "a2"], retryOf: "ma-1" });
+    /** The caller receives the new multi-agent run id to navigate to. */
     expect(data?.multi_agent_run_id).toBe("ma-9");
     const keys = spy.mock.calls.map((c) => (c[0] as { queryKey: unknown[] }).queryKey);
+    /** Starting a review refreshes the review, run-history and active-run lists of that PR. */
     expect(keys).toEqual(
       expect.arrayContaining([
         ["reviews", PR],
@@ -164,6 +177,7 @@ describe("useFindingAction", () => {
     await act(async () => {
       await result.current.mutateAsync({ findingId: "f1", action: "accept", prId: PR });
     });
+    /** Accepting a finding invalidates every multi-agent run so both result pages refresh (AC-111). */
     expect(spy).toHaveBeenCalledWith({ queryKey: ["multi-agent-run"] });
   });
 });

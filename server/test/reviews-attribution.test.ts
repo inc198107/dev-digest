@@ -79,8 +79,11 @@ describe('attributionFor', () => {
     const a = attributionFor({ agentId: null }, run({ agent_id: null, agent_name: null }), null);
     /** The run survives (agent_id set null by FK) but names no agent. */
     expect(a.agent_id).toBeNull();
+    /** With no agent there is no name to display (AC-44). */
     expect(a.agent_name).toBeNull();
+    /** The run link survives agent deletion, so the finding stays traceable to its run (AC-44). */
     expect(a.run_id).toBe('run-1');
+    /** The parent multi-agent run is kept too (AC-44). */
     expect(a.multi_agent_run_id).toBe('multi-1');
   });
 
@@ -88,6 +91,7 @@ describe('attributionFor', () => {
     const a = attributionFor(review, run({ agent_id: 'agent-2', agent_name: 'Perf' }), 'Security');
     /** D14(f): agent_id = run.agent_id ?? review.agent_id, named after that agent. */
     expect(a.agent_id).toBe('agent-2');
+    /** The name displayed follows the chosen agent, not the review's agent name (AC-44). */
     expect(a.agent_name).toBe('Perf');
   });
 });

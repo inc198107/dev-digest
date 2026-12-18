@@ -95,6 +95,7 @@ describe('POST /pulls/:id/review', () => {
     }
     /** Requests 1 to 10 pass the limiter and start a run; the 11th is rate limited. */
     expect(statuses.slice(0, 10)).toEqual(Array(10).fill(200));
+    /** The 11th request inside the minute window is rejected with 429, protecting the expensive multi-agent start route (AC-17). */
     expect(statuses[10]).toBe(429);
   });
 

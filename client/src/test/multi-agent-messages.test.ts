@@ -103,18 +103,22 @@ describe("multi-agent messages", () => {
     expect(t("column.findingsCount", { count: 3 })).toBe("3 findings");
     /** The subtitle counts selected agents. */
     expect(t("results.subtitle", { count: 1 })).toBe("1 selected agent · up to 4 in parallel");
+    /** The subtitle uses the plural form for several selected agents (AC-147). */
     expect(t("results.subtitle", { count: 3 })).toBe("3 selected agents · up to 4 in parallel");
     /** The meta line counts agents. */
     expect(t("results.meta.agents", { count: 1 })).toBe("1 agent");
+    /** The meta line uses the plural form for two agents (AC-147). */
     expect(t("results.meta.agents", { count: 2 })).toBe("2 agents");
     /** The cancel announcement counts agent runs. */
     expect(t("results.cancelled", { count: 1 })).toBe("Cancelled 1 agent run");
+    /** The cancel announcement uses the plural form for two runs (AC-147). */
     expect(t("results.cancelled", { count: 2 })).toBe("Cancelled 2 agent runs");
   });
 
   it("SPEC-06 AC-147 carries the verbatim texts of the spec", () => {
     /** Empty state of the Configure run page (AC-85). */
     expect(t("configure.noAgents.title")).toBe("Enable agents to run reviews");
+    /** The call-to-action of the empty state reads as the spec states (AC-85). */
     expect(t("configure.noAgents.cta")).toBe("Go to Agents");
     /** Step 2 without a PR (AC-75). */
     expect(t("configure.pickPrFirst")).toBe("Pick a pull request first");
@@ -122,22 +126,31 @@ describe("multi-agent messages", () => {
     expect(t("configure.noEstimate")).toBe("no estimate yet");
     /** Run button labels (AC-80). */
     expect(t("configure.runNone")).toBe("Select agents");
+    /** The single-agent run button reads as the spec states (AC-80). */
     expect(t("configure.runOne")).toBe("Run 1 agent");
+    /** The multi-agent run button shows the number of selected agents (AC-80). */
     expect(t("configure.runMany", { count: 3 })).toBe("Run multi-agent review (3)");
     /** Total estimate (AC-81, AC-82). */
     expect(t("configure.total", { seconds: "12.4", cost: "$0.042" })).toBe("≈ 12.4s · $0.042 · up to 4 in parallel");
+    /** The total estimate notes how many agents have no estimate (AC-82). */
     expect(t("configure.totalWithout", { count: 2 })).toBe("+ 2 without estimate");
     /** Unknown PR notice (AC-74). */
     expect(t("configure.prNotInRepo", { number: 7 })).toBe("PR #7 is not in this repository");
     /** Column and conflict texts (AC-99, AC-103, AC-122, AC-123, AC-130). */
     expect(t("deletedAgent")).toBe("Deleted agent");
+    /** An empty column reads as the spec states (AC-103). */
     expect(t("column.noFindings")).toBe("No findings.");
+    /** An agent that did not flag reads as the spec states (AC-122). */
     expect(t("conflicts.didNotFlag")).toBe("did not flag");
+    /** A run without result reads as the spec states (AC-123). */
     expect(t("conflicts.noResult")).toBe("no result");
+    /** The no-findings message of the disagreement block reads as the spec states (AC-130). */
     expect(t("conflicts.noFindings")).toBe("No findings from any agent.");
     /** Switch name (AC-140) and live announcements (AC-142). */
     expect(t("conflicts.onlyConflicts")).toBe("Show only conflicts");
+    /** The live announcement for a failed agent names the agent and its status (AC-142). */
     expect(t("results.announce", { agent: "Security", status: "Failed" })).toBe("Security: Failed");
+    /** The live announcement for a finished agent adds the finding count (AC-142). */
     expect(t("results.announceDone", { agent: "Security", status: "Done", count: 1 })).toBe("Security: Done, 1 finding");
   });
 });

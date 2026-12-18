@@ -122,10 +122,14 @@ describe("RunReviewDropdown picker", () => {
     stubApi(THREE, () => json(200, REVIEW_OK(1)));
     renderPicker();
     await openPicker();
+    /** The picker is titled so users know it selects which agents to run (SPEC-06 AC-55). */
     expect(screen.getByText("Pick agents to run")).toBeInTheDocument();
     const boxes = screen.getAllByRole("checkbox");
+    /** Exactly the enabled agents get a checkbox, named after the agent, and disabled agents are not offered (AC-56, AC-144). */
     expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual(["Security", "Performance"]);
+    /** Every enabled agent starts checked so a plain launch runs them all (AC-57). */
     boxes.forEach((b) => expect(b).toBeChecked());
+    /** A disabled agent has no checkbox, so it cannot be launched by accident (AC-56). */
     expect(screen.queryByRole("checkbox", { name: "Legacy" })).not.toBeInTheDocument();
   });
 
@@ -135,9 +139,12 @@ describe("RunReviewDropdown picker", () => {
     const user = await openPicker();
     await user.click(screen.getByRole("checkbox", { name: "Performance" }));
     await user.keyboard("{Escape}");
+    /** Escape closes the picker, so its agent list is no longer shown (AC-57). */
     expect(screen.queryByRole("checkbox", { name: "Security" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Run Review" }));
+    /** The agent left selected is still checked after reopening, so the selection is kept (AC-57). */
     expect(screen.getByRole("checkbox", { name: "Security" })).toBeChecked();
+    /** The agent the user deselected remains unchecked after reopening (AC-57). */
     expect(screen.getByRole("checkbox", { name: "Performance" })).not.toBeChecked();
   });
 
@@ -146,9 +153,12 @@ describe("RunReviewDropdown picker", () => {
     renderPicker();
     const user = await openPicker();
     await user.click(screen.getByRole("button", { name: "Clear" }));
+    /** Clear unchecks every agent in the picker (AC-58). */
     screen.getAllByRole("checkbox").forEach((b) => expect(b).not.toBeChecked());
     await user.click(screen.getByRole("button", { name: "Select all" }));
+    /** Select all re-checks every agent in the picker (AC-58). */
     screen.getAllByRole("checkbox").forEach((b) => expect(b).toBeChecked());
+    /** After Select all the toggle offers Clear again, so its label follows the selection state (AC-59). */
     expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
   });
 
@@ -157,6 +167,7 @@ describe("RunReviewDropdown picker", () => {
     renderPicker();
     await openPicker();
     await screen.findByText("~6.2s");
+    /** Each agent row shows its median duration, or 'no estimate yet' when no run history exists (AC-60). */
     expect(screen.getByText("no estimate yet")).toBeInTheDocument();
   });
 
@@ -164,10 +175,13 @@ describe("RunReviewDropdown picker", () => {
     stubApi(THREE, () => json(200, REVIEW_OK(1)));
     renderPicker();
     const user = await openPicker();
+    /** With two agents selected the launch button advertises a multi-agent review of 2 (AC-61). */
     expect(screen.getByRole("button", { name: "Run multi-agent review (2)" })).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Performance" }));
+    /** With one agent selected the launch button names that agent (AC-61). */
     expect(screen.getByRole("button", { name: "Run Security" })).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "Security" }));
+    /** With nothing selected the launch button asks to select an agent and is aria-disabled (AC-61). */
     expect(screen.getByRole("button", { name: "Select an agent" })).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -177,10 +191,14 @@ describe("RunReviewDropdown picker", () => {
     renderPicker();
     const user = await openPicker();
     const launch = screen.getByRole("button", { name: "Run multi-agent review (9)" });
+    /** Nine agents turn the launch button aria-disabled, because at most 8 may run together (AC-62). */
     expect(launch).toHaveAttribute("aria-disabled", "true");
+    /** The over-limit button stays focusable (aria-disabled, not disabled) so assistive tech can read its hint (AC-145). */
     expect(launch).not.toBeDisabled();
+    /** The button is described by the 'At most 8 agents per run' hint so the block is explained (AC-145). */
     expect(launch).toHaveAccessibleDescription("At most 8 agents per run");
     await user.click(launch);
+    /** Clicking the blocked button must not start a review request (AC-62). */
     expect(calls.some((c) => c.key === "POST /pulls/pr1/review")).toBe(false);
   });
 
@@ -191,9 +209,13 @@ describe("RunReviewDropdown picker", () => {
     renderPicker({ onRunStart, onRunsStarted });
     const user = await openPicker();
     await user.click(screen.getByRole("button", { name: "Run Security" }));
+    /** A single-agent launch reports the started run ids to the page, which then follows the run in place (AC-63). */
     await waitFor(() => expect(onRunsStarted).toHaveBeenCalledWith(["r0"]));
+    /** A single-agent launch notifies the page that a run started exactly once (AC-63). */
     expect(onRunStart).toHaveBeenCalledTimes(1);
+    /** Only the selected agent is sent to the start endpoint (AC-63). */
     expect(calls.find((c) => c.key === "POST /pulls/pr1/review")?.body).toEqual({ agentIds: ["a1"] });
+    /** A single-agent launch stays on the page, with no navigation (AC-63). */
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -202,7 +224,9 @@ describe("RunReviewDropdown picker", () => {
     renderPicker();
     const user = await openPicker();
     await user.click(screen.getByRole("button", { name: "Run multi-agent review (2)" }));
+    /** Two or more agents navigate to the multi-agent results page of the new run (AC-64). */
     await waitFor(() => expect(push).toHaveBeenCalledWith("/repos/repo1/multi-agent/ma-9"));
+    /** The start request carries exactly the selected agent ids (AC-64). */
     expect(calls.find((c) => c.key === "POST /pulls/pr1/review")?.body).toEqual({ agentIds: ["a1", "a2"] });
   });
 
@@ -211,9 +235,11 @@ describe("RunReviewDropdown picker", () => {
     renderPicker();
     const user = await openPicker();
     await user.click(screen.getByRole("button", { name: "Configure run…" }));
+    /** Configure run opens the multi-agent configure page pre-filled with this PR number (AC-65). */
     expect(push).toHaveBeenCalledWith("/repos/repo1/multi-agent?pr=42");
     await user.click(screen.getByRole("button", { name: "Run Review" }));
     await user.click(screen.getByRole("button", { name: "Configure agents…" }));
+    /** Configure agents opens the Agents page (AC-66). */
     expect(push).toHaveBeenCalledWith("/agents");
   });
 
@@ -225,8 +251,10 @@ describe("RunReviewDropdown picker", () => {
     await user.click(screen.getByRole("button", { name: "Run multi-agent review (2)" }));
     const busy = await screen.findByRole("button", { name: "Running…" });
     await user.click(busy);
+    /** While the start request is pending a second click must not send a second request (AC-67). */
     expect(calls.filter((c) => c.key === "POST /pulls/pr1/review")).toHaveLength(1);
     release(json(200, REVIEW_OK(2)));
+    /** Once the request settles the user is navigated on, so Running... is a transient state (AC-67). */
     await waitFor(() => expect(push).toHaveBeenCalled());
   });
 
@@ -236,9 +264,12 @@ describe("RunReviewDropdown picker", () => {
     renderPicker();
     await user.click(screen.getByRole("button", { name: "Run Review" }));
     const item = await screen.findByRole("button", { name: "No enabled agents — open Agents" });
+    /** No agent checkboxes are shown when none is enabled, so there is nothing to select (AC-68). */
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    /** No launch button is offered when none is enabled, so no empty review can start (AC-68). */
     expect(screen.queryByRole("button", { name: /^Run (multi|Legacy)/ })).not.toBeInTheDocument();
     await user.click(item);
+    /** The open-Agents item leads the user to the Agents page to enable one (AC-68). */
     expect(push).toHaveBeenCalledWith("/agents");
   });
 
@@ -246,6 +277,7 @@ describe("RunReviewDropdown picker", () => {
     stubApi(THREE, () => json(200, REVIEW_OK(1)));
     renderPicker({ warnMerged: true });
     await openPicker();
+    /** A merged or closed PR shows an informational warning inside the picker (AC-69). */
     expect(screen.getByText("Already merged — review is informational")).toBeInTheDocument();
   });
 
@@ -257,14 +289,19 @@ describe("RunReviewDropdown picker", () => {
     renderPicker();
     const user = await openPicker();
     await user.click(screen.getByRole("button", { name: "Run multi-agent review (2)" }));
+    /** A failed start toasts the API error message so users learn why nothing started (AC-70). */
     expect(await screen.findByText(message)).toBeInTheDocument();
+    /** A failed start keeps the user on the page, with no navigation (AC-70). */
     expect(push).not.toHaveBeenCalled();
+    /** A failed start keeps the picker open with the launch button, so the user can retry (AC-70). */
     expect(within(screen.getByRole("group")).getByRole("button", { name: "Run multi-agent review (2)" })).toBeInTheDocument();
   });
 
   it("SPEC-06 AC-147 every picker string comes from the prReview catalog", () => {
     const keys = ["pickAgents", "selectAll", "clear", "estimate", "noEstimate", "runNone", "runOne", "runMany", "maxHint", "configureRun", "noEnabledAgents"] as const;
+    /** Every picker label resolves to a non-empty entry in the prReview catalog, so no string is hard-coded (AC-147). */
     keys.forEach((k) => expect(messages.runReview[k]).toBeTruthy());
+    /** The timeline label for a multi-agent run comes from the catalog (AC-147). */
     expect(messages.timeline.multiAgentRun).toBe("Multi-agent run");
   });
 });

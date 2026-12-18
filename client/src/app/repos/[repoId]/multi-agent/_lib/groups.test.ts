@@ -25,6 +25,7 @@ describe("group helpers", () => {
     const index = groupByFindingId([group]);
     /** Both findings of the group point to it. */
     expect(index.get("f1")).toBe(group);
+    /** The second finding of the group points to the same group (AC-132). */
     expect(index.get("f2")).toBe(group);
     /** An unknown finding has no group. */
     expect(index.get("nope")).toBeUndefined();

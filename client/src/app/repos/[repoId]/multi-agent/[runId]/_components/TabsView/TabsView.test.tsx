@@ -131,29 +131,39 @@ describe("TabsView", () => {
       makeRun([column(0, { summary: "Looks **fine**" }), column(1, { summary: null }), column(2, { status: "failed", error: "x" })]),
     );
     const tabs = screen.getAllByRole("tab");
+    /** The tab strip is a tablist named Agents for assistive tech (AC-107). */
     expect(screen.getByRole("tablist", { name: "Agents" })).toBeInTheDocument();
     /** One tab per column; the first is selected when the view opens. */
     expect(tabs).toHaveLength(3);
+    /** The first tab is selected when the view opens (AC-108). */
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    /** Only one tab is selected at a time (AC-108). */
     expect(tabs[1]).toHaveAttribute("aria-selected", "false");
     /** Done tabs show the score, others their status text. */
     expect(tabs[0]).toHaveTextContent("Score 80");
+    /** A failed run shows its status text in the tab, not a score (AC-109). */
     expect(tabs[2]).toHaveTextContent("Failed");
     const panel = within(screen.getByRole("tabpanel"));
     /** The summary is plain text and the stats line combines seconds and cost. */
     expect(panel.getByText("Looks **fine**")).toBeInTheDocument();
+    /** The stats line combines seconds and cost (AC-109). */
     expect(panel.getByText("12.4s · $0.014")).toBeInTheDocument();
     fireEvent.click(panel.getByRole("button", { name: "View trace" }));
+    /** View trace hands the run id of the active tab to the caller (AC-114). */
     expect(onViewTrace).toHaveBeenCalledWith("run0");
     fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
     /** Arrow keys move the selection and show the next column. */
     expect(screen.getAllByRole("tab")[1]).toHaveAttribute("aria-selected", "true");
+    /** A column without a summary says so explicitly (AC-109). */
     expect(screen.getByText("No summary.")).toBeInTheDocument();
     fireEvent.keyDown(screen.getAllByRole("tab")[1]!, { key: "End" });
     /** A failed tab shows status and error instead of findings, plus View trace (AC-114). */
     const failedPanel = within(screen.getByRole("tabpanel"));
+    /** The error text of a failed run is shown to the user (AC-114). */
     expect(failedPanel.getByText("x")).toBeInTheDocument();
+    /** A failed run still offers View trace so the cause can be inspected (AC-114). */
     expect(failedPanel.getByRole("button", { name: "View trace" })).toBeInTheDocument();
+    /** A failed run must not claim it has no findings (AC-114). */
     expect(failedPanel.queryByText("No findings.")).not.toBeInTheDocument();
   });
 
@@ -163,12 +173,15 @@ describe("TabsView", () => {
     const panel = within(screen.getByRole("tabpanel"));
     /** Cards come in severity order and each carries the blocked Learn button. */
     const titles = panel.getAllByText(/^(Sugg|Crit)$/).map((e) => e.textContent);
+    /** Finding cards come in severity order, critical first (AC-102). */
     expect(titles).toEqual(["Crit", "Sugg"]);
+    /** Every card carries its own Learn button (AC-112). */
     expect(panel.getAllByRole("button", { name: /Learn/ })).toHaveLength(2);
   });
 
   it("SPEC-06 AC-103 an agent without findings says No findings.", () => {
     setup(makeRun([column(0)]));
+    /** An agent without findings states it explicitly (AC-103). */
     expect(within(screen.getByRole("tabpanel")).getByText("No findings.")).toBeInTheDocument();
   });
 
@@ -176,10 +189,12 @@ describe("TabsView", () => {
     const f = finding("f0");
     const { invalidate } = setup(makeRun([column(0, { findings: [f] })]));
     fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: /Accept/ }));
+    /** Pressing Accept performs a network request (AC-111). */
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0]!;
     /** The mutation hits POST /findings/:id/accept. */
     expect(String(url)).toContain("/findings/f0/accept");
+    /** Accept uses the POST method (AC-111). */
     expect((init as RequestInit).method).toBe("POST");
     /** Success invalidates the multi-agent run key so both pages refresh. */
     await vi.waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["multi-agent-run"] }));
@@ -194,8 +209,10 @@ describe("TabsView", () => {
         [makeGroup("f0", [f0, f1], [take(0, "f0"), { ...take(1, "f1"), agent_name: null }])],
       ),
     );
+    /** A deleted agent gets a fallback name in its tab (AC-146). */
     expect(screen.getAllByRole("tab")[1]).toHaveTextContent("Deleted agent");
     fireEvent.click(screen.getByRole("button", { name: "Go to the group also flagged by Deleted agent" }));
+    /** Activating the chip reports the group id so the caller can navigate (AC-132). */
     expect(onShowGroup).toHaveBeenCalledWith("f0");
   });
 });

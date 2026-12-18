@@ -46,6 +46,7 @@ describe('review run control', () => {
     const result = await control.cancel(WS, 'r1');
     /** A waiting run is cancelled: reported true, and the queue remembers the flag. */
     expect(result).toBe(true);
+    /** The cancel flag is recorded on the queue for a run this process tracks, so the executor skips or stops it (AC-22). */
     expect(queue.isCancelled('r1')).toBe(true);
     /** The flag is on the queue before the bus is completed; the parent is completed after the row. */
     expect(order).toEqual([
@@ -70,6 +71,7 @@ describe('review run control', () => {
     await control.cancel(WS, 'r1');
     /** `RunBus.complete` erased the bus flag; the queue still knows. */
     expect(bus.isCancelled('r1')).toBe(false);
+    /** The queue flag survives the bus completing the run, so a cancelled run is never reported as done afterwards (AC-22). */
     expect(queue.isCancelled('r1')).toBe(true);
   });
 
@@ -84,6 +86,7 @@ describe('review run control', () => {
     expect(await control.cancel(WS, 'done')).toBe(false);
     /** A `running` row this process does not track (restart orphan) is still cancelled. */
     expect(await control.cancel(WS, 'orphan')).toBe(true);
+    /** The orphaned row is marked cancelled in the database, so it stops showing as running (AC-50). */
     expect(rows.orphan.status).toBe('cancelled');
     /** Nothing is remembered for a run nobody in this process executes. */
     expect(queue.isCancelled('orphan')).toBe(false);
@@ -122,9 +125,11 @@ describe('review run control workspace scope', () => {
     expect(order).toEqual([]);
     /** The row stays running and the queue keeps no cancel flag. */
     expect(rows.r1.status).toBe('running');
+    /** A foreign workspace cancel must not leave a cancel flag that would stop the owner's run (workspace scope). */
     expect(queue.isCancelled('r1')).toBe(false);
     /** The owner can still cancel it. */
     expect(await control.cancel(WS, 'r1')).toBe(true);
+    /** After the owner cancels, the row is cancelled, proving the earlier foreign attempt did not consume the run (workspace scope). */
     expect(rows.r1.status).toBe('cancelled');
   });
 });
@@ -138,12 +143,14 @@ describe('review run queue', () => {
     queue.start('a');
     /** A started run no longer waits but is still active. */
     expect(queue.isQueued('a')).toBe(false);
+    /** A started run counts as active until it settles, so concurrency accounting stays correct (AC-23). */
     expect(queue.isActive('a')).toBe(true);
     queue.markCancelled('b');
     queue.settle('a');
     queue.settle('b');
     /** Settling forgets the run and its cancel flag. */
     expect(queue.isActive('a')).toBe(false);
+    /** Settling clears the cancel flag, so a later request cannot inherit it (AC-23). */
     expect(queue.isCancelled('b')).toBe(false);
   });
 });
@@ -175,6 +182,7 @@ describe('runWithLimit', () => {
     await done;
     /** The cap held and the order was kept. */
     expect(max).toBeLessThanOrEqual(2);
+    /** Items start in input order across the whole run, and every item runs (AC-19). */
     expect(started).toEqual([0, 1, 2, 3, 4]);
   });
 
@@ -186,6 +194,7 @@ describe('runWithLimit', () => {
     });
     /** The error surfaces after every item settled. */
     await expect(run).rejects.toThrow('boom');
+    /** One failing worker does not stop the remaining items: all three were attempted before the rethrow (AC-21). */
     expect(seen).toEqual([0, 1, 2]);
   });
 

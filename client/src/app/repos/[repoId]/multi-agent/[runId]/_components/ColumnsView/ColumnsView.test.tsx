@@ -125,13 +125,18 @@ describe("ColumnsView", () => {
     const first = within(regions[0]!);
     /** The done header shows status text, seconds, cost and the score number. */
     expect(first.getByText("Done")).toBeInTheDocument();
+    /** The duration is shown in seconds with one decimal (AC-99). */
     expect(first.getByText("12.4s")).toBeInTheDocument();
+    /** The cost is shown in dollars with three decimals (AC-99). */
     expect(first.getByText("$0.014")).toBeInTheDocument();
+    /** The score is shown as a plain number in the header (AC-100). */
     expect(first.getByText("80")).toBeInTheDocument();
     /** The footer has a plural findings counter and a real View trace button. */
     expect(first.getByText("1 finding")).toBeInTheDocument();
+    /** An agent without findings reads the plural form "0 findings" (AC-104). */
     expect(within(regions[1]!).getByText("0 findings")).toBeInTheDocument();
     fireEvent.click(first.getByRole("button", { name: "View trace" }));
+    /** View trace hands the column's run id to the caller so the right trace opens (AC-106). */
     expect(onViewTrace).toHaveBeenCalledWith("run0");
   });
 
@@ -145,8 +150,11 @@ describe("ColumnsView", () => {
     const first = within(screen.getAllByRole("region")[0]!);
     /** Severity is read as text (Critical), titles and file:line are plain text in sorted order. */
     expect(first.getAllByText(/^Crit( early)?$/).map((e) => e.textContent)).toEqual(["Crit early", "Crit"]);
+    /** The finding location is plain file:line text (AC-102). */
     expect(first.getByText("a.ts:3")).toBeInTheDocument();
+    /** Severity is read as text, once per Critical finding, not only by colour (AC-102). */
     expect(first.getAllByText("Critical")).toHaveLength(2);
+    /** A column without findings states it explicitly (AC-103). */
     expect(within(screen.getAllByRole("region")[1]!).getByText("No findings.")).toBeInTheDocument();
   });
 
@@ -158,12 +166,14 @@ describe("ColumnsView", () => {
         column(2, { status: "cancelled", error: null }),
       ]),
     );
+    /** A deleted agent falls back to a named placeholder, so the column keeps an accessible name (AC-99). */
     expect(screen.getByRole("region", { name: "Deleted agent column" })).toBeInTheDocument();
     /** The error is plain text, markdown is not rendered. */
     expect(screen.getByText("boom **raw**")).toBeInTheDocument();
     const cancelled = within(screen.getByRole("region", { name: "Agent 2 column" }));
     /** Without an error text the status itself is shown (header label plus body note). */
     expect(cancelled.getAllByText("Cancelled")).toHaveLength(2);
+    /** A failed column does not claim "No findings.", since the run produced no result (AC-101). */
     expect(within(screen.getByRole("region", { name: "Agent 1 column" })).queryByText("No findings.")).not.toBeInTheDocument();
   });
 
@@ -171,6 +181,7 @@ describe("ColumnsView", () => {
     setup(makeRun([0, 1, 2, 3, 4, 5].map((i) => column(i))));
     /** Six columns switch the row to overflowX auto. */
     expect(screen.getByTestId("columns-row")).toHaveStyle({ overflowX: "auto" });
+    /** Columns keep a 220px minimum width and are positioned for the overlay marker (AC-105). */
     expect(screen.getAllByRole("region")[0]).toHaveStyle({ minWidth: "220px", position: "relative" });
     cleanup();
     setup(makeRun([0, 1, 2, 3, 4].map((i) => column(i))));
@@ -189,8 +200,10 @@ describe("ColumnsView", () => {
     );
     /** Every marker dot carries its own palette colour by position. */
     const dots = screen.getAllByTestId("agent-marker-dot");
+    /** Markers of different agents use different palette colours (AC-146). */
     expect(new Set(dots.map((d) => (d as HTMLElement).style.background)).size).toBeGreaterThan(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Go to the group also flagged by Agent 1" })[0]!);
+    /** Activating a chip reports the group id so the caller can focus that group (AC-132). */
     expect(onShowGroup).toHaveBeenCalledWith("f0");
   });
 });

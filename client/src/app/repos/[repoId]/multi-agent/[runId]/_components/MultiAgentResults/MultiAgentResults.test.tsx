@@ -200,6 +200,9 @@ function serve(run: MultiAgentRun) {
   handlers["GET /multi-agent-runs/mar1"] = () => json(200, run);
 }
 
+/** The scrollIntoView own property before the stub, or undefined when jsdom has none. */
+const originalScrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+
 beforeEach(() => {
   handlers = {};
   installFetch();
@@ -209,6 +212,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (originalScrollIntoView) {
+    Object.defineProperty(Element.prototype, "scrollIntoView", originalScrollIntoView);
+  } else {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  }
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -222,7 +230,9 @@ describe("MultiAgentResults", () => {
 
     /** The title, the subtitle with the agent count and the switch show once the run has loaded. */
     expect(await screen.findByRole("heading", { level: 1, name: "Multi-Agent Review" })).toBeInTheDocument();
+    /** The subtitle states how many agents were selected and the parallelism cap (AC-89). */
     expect(screen.getByText("2 selected agents · up to 4 in parallel")).toBeInTheDocument();
+    /** The view switch is a radio group named View, reachable by assistive tech (AC-91). */
     expect(screen.getByRole("radiogroup", { name: "View" })).toBeInTheDocument();
     /** The meta row joins the PR, agent count, wall-clock, tokens and cost. */
     expect(screen.getByText("#7 Add refunds · 2 agents · 12.4s · 12,345 tokens · $0.028")).toBeInTheDocument();
@@ -256,19 +266,24 @@ describe("MultiAgentResults", () => {
     const columnsRadio = screen.getByRole("radio", { name: "Columns" });
     /** Columns is the default and the only tab stop of the group. */
     expect(columnsRadio).toBeChecked();
+    /** Only the checked radio is a tab stop; the other one is skipped by Tab (AC-139). */
     expect(screen.getByRole("radio", { name: "Tabs" })).toHaveAttribute("tabindex", "-1");
 
     columnsRadio.focus();
     await user.keyboard("{ArrowRight}");
     /** ArrowRight selects and focuses Tabs, swaps the view and writes it to the URL. */
     expect(screen.getByRole("radio", { name: "Tabs" })).toBeChecked();
+    /** Keyboard selection moves focus to the newly selected radio (AC-139). */
     expect(screen.getByRole("radio", { name: "Tabs" })).toHaveFocus();
+    /** The Tabs view replaces the Columns view and exposes its tablist (AC-92). */
     expect(screen.getByRole("tablist", { name: "Agents" })).toBeInTheDocument();
+    /** The chosen view is written to the URL so it survives a reload (AC-92). */
     expect(nav.replace).toHaveBeenLastCalledWith("/repos/repo1/multi-agent/mar1?view=tabs");
 
     await user.keyboard("{ArrowLeft}");
     /** ArrowLeft goes back to Columns. */
     expect(screen.getByRole("radio", { name: "Columns" })).toBeChecked();
+    /** Going back writes view=columns to the URL (AC-92). */
     expect(nav.replace).toHaveBeenLastCalledWith("/repos/repo1/multi-agent/mar1?view=columns");
   });
 
@@ -277,6 +292,7 @@ describe("MultiAgentResults", () => {
     setup("tabs");
     /** `?view=tabs` opens the Tabs view. */
     expect(await screen.findByRole("tablist", { name: "Agents" })).toBeInTheDocument();
+    /** The radio of the opened view is checked, matching the route (AC-92). */
     expect(screen.getByRole("radio", { name: "Tabs" })).toBeChecked();
   });
 
@@ -286,8 +302,10 @@ describe("MultiAgentResults", () => {
     setup();
     /** Before the response arrives the page shows the loading status and no heading. */
     expect(await screen.findByRole("status")).toHaveTextContent("Loading multi-agent run…");
+    /** No page title is shown while the run is still loading (AC-94). */
     expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
     await act(async () => release(json(200, makeRun([column(0)]))));
+    /** Once the response arrives the page title replaces the loading state (AC-94). */
     expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
@@ -296,6 +314,7 @@ describe("MultiAgentResults", () => {
     setup();
     /** The 404 state names the problem and links to the Configure run page. */
     expect(await screen.findByText("Multi-agent run not found")).toBeInTheDocument();
+    /** The not-found state links back to the Configure run page (AC-95). */
     expect(screen.getByRole("link", { name: "Configure a run" })).toHaveAttribute("href", "/repos/repo1/multi-agent");
   });
 
@@ -319,6 +338,7 @@ describe("MultiAgentResults", () => {
     setup();
     /** The empty state names the problem and links to the Configure run page. */
     expect(await screen.findByText("This multi-agent run has no agent runs left")).toBeInTheDocument();
+    /** The empty state links to the Configure run page so the user can start over (AC-97). */
     expect(screen.getByRole("link", { name: "Configure a run" })).toBeInTheDocument();
   });
 
@@ -343,7 +363,9 @@ describe("MultiAgentResults", () => {
     });
     /** Without a reload the column turns Done and the live region announces the agent, status and findings. */
     await waitFor(() => expect(screen.getByText("Done")).toBeInTheDocument());
+    /** The announcement names the agent, its new status and the finding count (AC-142). */
     expect(live).toHaveTextContent("Agent 0: Done, 2 findings");
+    /** The status change came from exactly one extra poll, not a page reload (AC-93). */
     expect(polls).toBe(2);
   });
 
@@ -357,6 +379,7 @@ describe("MultiAgentResults", () => {
     await user.click(screen.getAllByRole("button", { name: "View trace" })[1]!);
     /** The drawer of the second agent opens and requests the persisted trace of that run. */
     expect(await screen.findByText("Agent run · Agent 1")).toBeInTheDocument();
+    /** The persisted trace of the chosen run is requested (AC-106). */
     await waitFor(() => expect(requested.some((r) => r.key === "GET /runs/run1/trace")).toBe(true));
   });
 
@@ -382,6 +405,7 @@ describe("MultiAgentResults", () => {
     await user.click(screen.getByRole("button", { name: "View trace" }));
     /** A queued or running run subscribes to its event stream for the Live log. */
     expect(await screen.findByText("Agent run · Agent 0")).toBeInTheDocument();
+    /** Exactly one event stream is opened for the running run (AC-106). */
     expect(sources).toHaveLength(1);
   });
 
@@ -398,6 +422,7 @@ describe("MultiAgentResults", () => {
     await user.keyboard("{Escape}");
     /** After Escape the drawer is gone and the control that opened it has focus again. */
     await waitFor(() => expect(screen.queryByText("Agent run · Agent 0")).not.toBeInTheDocument());
+    /** Closing the drawer returns focus to the control that opened it (AC-143). */
     expect(button).toHaveFocus();
   });
 
@@ -407,6 +432,7 @@ describe("MultiAgentResults", () => {
     await screen.findByRole("heading", { level: 1 });
     /** The Columns view shows the block with the switch off. */
     expect(screen.getByRole("heading", { name: "Where agents disagree" })).toBeInTheDocument();
+    /** The filter switch is off when the page opens (AC-126). */
     expect(screen.getByRole("switch", { name: "Show only conflicts" })).not.toBeChecked();
 
     await userEvent.setup().click(screen.getByRole("radio", { name: "Tabs" }));
@@ -429,8 +455,11 @@ describe("MultiAgentResults", () => {
     /** The chip switches the filter off, scrolls to the group card and moves focus to it. */
     expect(screen.getByRole("switch", { name: "Show only conflicts" })).not.toBeChecked();
     const card = document.getElementById("ma-group-g1");
+    /** The target group card exists after the filter was turned off (AC-133). */
     expect(card).not.toBeNull();
+    /** Focus moves to the requested group card (AC-133). */
     expect(card).toHaveFocus();
+    /** The group card is scrolled into view so the user sees where the chip led (AC-133). */
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
@@ -448,6 +477,7 @@ describe("MultiAgentResults", () => {
     /** One failed agent still exists; the cancelled column has no agent and is not counted. */
     const retry = await screen.findByRole("button", { name: "Retry failed agents (1)" });
     await user.click(retry);
+    /** A successful retry opens the results page of the new run (AC-135). */
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/repos/repo1/multi-agent/mar2"));
     /** The request carries exactly the failed agents and the id of this run. */
     expect(requested.find((r) => r.key === "POST /pulls/pr1/review")?.body).toEqual({ agentIds: ["ag1"], retryOf: "mar1" });
@@ -485,6 +515,7 @@ describe("MultiAgentResults", () => {
     /** The cancel request is sent and a polite live region announces how many runs were cancelled. */
     await waitFor(() => expect(requested.some((r) => r.key === "POST /multi-agent-runs/mar1/cancel")).toBe(true));
     const live = screen.getAllByRole("status").find((el) => el.getAttribute("aria-live") === "polite");
+    /** The announcement states how many agent runs were cancelled (AC-138). */
     await waitFor(() => expect(live).toHaveTextContent("Cancelled 2 agent runs"));
   });
 
@@ -513,6 +544,7 @@ describe("MultiAgentResults", () => {
     await user.click(await screen.findByRole("button", { name: "Accept" }));
     /** The accept call invalidates the run, which is read again and shows the accepted tag. */
     expect(await screen.findByText("accepted")).toBeInTheDocument();
+    /** The run was read again after the accept, so the page reflects server state (AC-111). */
     expect(requested.filter((r) => r.key === "GET /multi-agent-runs/mar1").length).toBeGreaterThanOrEqual(2);
   });
 
@@ -533,6 +565,7 @@ describe("MultiAgentResults", () => {
     const live = screen.getAllByRole("status").find((el) => el.getAttribute("aria-live") === "polite");
     /** Two polls with the same status produce no announcement. */
     expect(polls).toBeGreaterThanOrEqual(2);
+    /** The live region stays empty when the status did not change (AC-142). */
     expect(live).toHaveTextContent("");
   });
 });

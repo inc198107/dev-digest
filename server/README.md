@@ -73,7 +73,7 @@ flowchart TB
     projectContext["project-context<br/>GET /repos/:id/context (30/min) · POST /repos/:id/context/reindex (30/min, rescan) · GET /repos/:id/context/document?path= (30/min)<br/>GET|PUT /agents/:id/context · GET|PUT /skills/:id/context (PUT 60/min; response carries `outline`)"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id · /runs/:id/(events|trace)"]
+    reviews["reviews<br/>/pulls/:id/review · /reviews · /smart-diff · /findings/:id/(accept|dismiss)<br/>/runs/:id · /runs/:id/(events|trace|cancel) · /pulls/:id/runs<br/>/multi-agent-runs/:id(/cancel) · /pulls/:id/multi-agent-runs · /agents/run-estimates"]
   end
   subgraph Agents["Agents & Skills Lab"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -166,6 +166,50 @@ index is not rebuilt. The module writes one info line per request through the re
 paths or symbol names), so `LOG_LEVEL` must be `info` to see it. `source: 'scan'` means the best-effort
 clone scan ran because the index was unavailable. Semantics of the facade (per-symbol cap, degraded
 reasons, import walk): `src/modules/repo-intel/README.md`. Spec: `../specs/blast-radius.md`.
+
+## Multi-agent review (non-obvious)
+
+`modules/reviews/` runs one review for several agents on a PR (SPEC-06). Routes: `routes.ts` (review start,
+runs) and `http/multi-agent-routes.ts` (the four multi-agent routes, registered from `routes.ts`). All are
+workspace-scoped, use the shared error envelope and call neither a model nor GitHub when reading. Spec:
+`../specs/multi-agent-review.md`.
+
+| Route | Notes |
+|-------|-------|
+| `POST /pulls/:id/review` | Body (`RunRequest`, optional) sets exactly one of `agentId`, `agentIds` (1 to 8 distinct uuids) or `all: true` (`all: false` counts as not set). Optional `retryOf` (uuid of a multi-agent run of the same PR) is allowed only with `agentIds`. Returns `{ pr_id, runs[{ run_id, agent_id, agent_name }], multi_agent_run_id, reviews: [] }`; `multi_agent_run_id` is `null` for a single agent. Rate limit 10 per minute |
+| `GET /multi-agent-runs/:id` | `MultiAgentRun`: `status` (`running | done | partial | failed`), `completed_at`, `retry_of_id`, `wall_clock_ms`, token and cost totals, one `columns[]` entry per agent run in request order (status `queued | running | done | failed | cancelled`, its findings) and `groups[]` (findings of different agents grouped as one issue, with each agent's `stance`). 404 `not_found` for a missing run or one of another workspace |
+| `GET /pulls/:id/multi-agent-runs` | `MultiAgentRunSummary[]`, newest first, no paging. 404 for an unknown PR |
+| `POST /multi-agent-runs/:id/cancel` | `{ cancelled: n }`: cancels every queued or running run of it one after another; finished runs are untouched. 404 for a missing run |
+| `GET /agents/run-estimates` | One `AgentRunEstimate` per agent (disabled ones too): `sample_size` (at most 10), `median_duration_ms`, `median_cost_usd` over the agent's last done local runs on its current model; medians are `null` without data. The static path wins over `/agents/:id` |
+| `GET /pulls/:id/runs` | Each `RunSummary` now carries `multi_agent_run_id` (`null` for a single-agent run) |
+| `GET /pulls/:id/reviews` | Each finding carries `agent_id`, `agent_name`, `run_id`, `multi_agent_run_id` and `source` (`local | ci`), computed on read and nullish |
+| `POST /runs/:id/cancel` | Workspace-scoped: 404 `not_found` ("Run not found") for a missing run or one of another workspace (before, a missing id answered `{ ok: true }`); otherwise `{ ok: true }`, also for a run that already finished |
+
+Errors of `POST /pulls/:id/review`: 400 `invalid_run_request` when none or more than one of `agentId`,
+`agentIds`, `all: true` is set, or `retryOf` comes without `agentIds`; 422 `too_many_agents` when `all` resolves to
+more than 8 enabled agents; 422 `validation_error` for a malformed field (more than 8 or duplicate `agentIds`,
+non-uuid `retryOf`); 404 `not_found` for an unknown PR, agent or `retryOf` (a `retryOf` run of another PR is
+also 404). Every check runs before the first insert. A disabled agent named in `agentIds` is allowed.
+
+Execution (`run-executor.ts`, `application/run-queue.ts`):
+
+- A request needing a `multi_agent_runs` parent (two or more agents, or any `retryOf`) writes that row and every
+  `agent_runs` row in one transaction (`reviewStartUow`), in request order. The response returns before any
+  model call; `executeRuns()` runs in the background.
+- The diff and the PR intent are loaded once per request. Agents then run through a FIFO pool of at most 4
+  (`MAX_PARALLEL_AGENTS`) per request; a failure of one agent does not stop the others. There is no limit across
+  requests.
+- A run waiting for a slot is `running` in the database and `queued` in the API: `ReviewRunQueue` (one per
+  process, `container.reviewRunQueue`) tracks waiting, running and cancelled run ids in memory, and the read
+  routes derive `queued` from it. Like `RunBus` it is lost on restart: one API instance per DB.
+- Cancel (`ReviewRunControl`): a waiting run never starts (status `cancelled`, trace line "Cancelled before
+  start", no model call); a running one stops at its next checkpoint and its review is not saved; an orphaned run
+  is just marked `cancelled`. The cancel is remembered in the queue because `RunBus.complete` erases the bus
+  flag. Cancelling the last unfinished run of a multi-agent run completes it.
+- `multi_agent_runs.completed_at` is stamped with the database clock (`now()`) once no run of it is `running`,
+  after each run settles and after a cancel. It stays `null` while any run is queued or running.
+- The boot reaper (`reapStaleRuns`) marks every run left `running` as `failed` with the error
+  "Interrupted: the API restarted before this run finished". It does not touch `multi_agent_runs.completed_at`.
 
 ## Environment
 

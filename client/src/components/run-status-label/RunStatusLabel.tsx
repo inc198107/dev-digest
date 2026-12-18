@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import type { MultiAgentColumnStatus } from "@devdigest/shared";
 import { Icon } from "@devdigest/ui";
-import { statusView } from "../../_lib/status";
+import { statusView } from "./status";
 import { s } from "./styles";
 
 /**

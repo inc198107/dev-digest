@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { MultiAgentColumnStatus } from "@devdigest/shared";
-import runs from "../../../../../../../messages/en/runs.json";
+import runs from "../../../messages/en/runs.json";
 import { RunStatusLabel } from "./RunStatusLabel";
 
 const CASES: [MultiAgentColumnStatus, string][] = [

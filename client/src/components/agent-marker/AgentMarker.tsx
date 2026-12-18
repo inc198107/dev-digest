@@ -1,4 +1,4 @@
-import { agentColor } from "../../_lib/agent-palette";
+import { agentColor } from "./agent-palette";
 import { s } from "./styles";
 
 /**

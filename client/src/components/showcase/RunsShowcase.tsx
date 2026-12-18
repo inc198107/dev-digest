@@ -1,12 +1,14 @@
-/* RunsShowcase.tsx — the shared FindingCard variants of the multi-agent pages (SPEC-06), rendered offline. */
+/* RunsShowcase.tsx — the shared multi-agent components (SPEC-06): FindingCard variants, AgentMarker and RunStatusLabel, rendered offline. */
 "use client";
 
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import type { FindingRecord } from "@devdigest/shared";
+import type { FindingRecord, MultiAgentColumnStatus } from "@devdigest/shared";
 import { FindingCard } from "@/components/finding-card";
+import { AgentMarker } from "@/components/agent-marker";
+import { RunStatusLabel } from "@/components/run-status-label";
 import prReviewMessages from "../../../messages/en/prReview.json";
 import evalMessages from "../../../messages/en/eval.json";
 import runsMessages from "../../../messages/en/runs.json";
@@ -37,6 +39,12 @@ const DECIDED_FINDING: FindingRecord = {
   accepted_at: "2026-12-18T10:00:00Z",
 };
 
+/** Palette indexes 0..8: the last one wraps around, so the first colour appears twice. */
+const AGENT_MARKER_INDEXES = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+/** Every status one agent run can show in the multi-agent results. */
+const RUN_STATUSES: MultiAgentColumnStatus[] = ["queued", "running", "done", "failed", "cancelled"];
+
 /** Router stub: the eval action links only to routes the gallery never follows. */
 const ROUTER = {
   push: () => undefined,
@@ -53,7 +61,8 @@ function createClient(): QueryClient {
 }
 
 /**
- * Finding cards in their three forms: plain, decided, and with the Learn action unavailable.
+ * Finding cards in their three forms (plain, decided, Learn action unavailable), the agent marker
+ * across the palette and the run status label in every status.
  * The run trace drawer is a portal overlay and is not mounted here.
  * @returns The demo block with its own query client, intl provider and router stub.
  */
@@ -70,6 +79,16 @@ export function RunsShowcase() {
             <FindingCard f={BASE_FINDING} defaultExpanded />
             <FindingCard f={DECIDED_FINDING} defaultExpanded />
             <FindingCard f={{ ...BASE_FINDING, id: "showcase-finding-learn" }} defaultExpanded learn="unavailable" />
+            <div style={s.contextRows}>
+              {AGENT_MARKER_INDEXES.map((index) => (
+                <AgentMarker key={index} name={`Agent ${index + 1}`} index={index} />
+              ))}
+            </div>
+            <div style={s.contextRows}>
+              {RUN_STATUSES.map((status) => (
+                <RunStatusLabel key={status} status={status} />
+              ))}
+            </div>
           </div>
         </NextIntlClientProvider>
       </AppRouterContext.Provider>

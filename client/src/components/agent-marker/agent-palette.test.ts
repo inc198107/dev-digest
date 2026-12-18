@@ -15,6 +15,7 @@ describe("agent palette", () => {
     expect(agentColor(8)).toBe(agentColor(0));
     /** The colour derives from the theme accent, not from a hex literal. */
     expect(agentColor(3)).toMatch(/var\(--accent\)/);
+    /** The colour derives from the theme accent, never from a hex literal (AC-146). */
     expect(agentColor(3)).not.toMatch(/#[0-9a-f]{3,8}/i);
   });
 });

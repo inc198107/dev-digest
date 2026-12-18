@@ -6,10 +6,10 @@ import type { MultiAgentRun } from "@devdigest/shared";
 import { CircularScore, formatUsd } from "@devdigest/ui";
 import { FindingCard } from "@/components/finding-card";
 import { useFindingAction } from "@/lib/hooks";
-import { AgentMarker } from "../../../_components/AgentMarker";
-import { RunStatusLabel } from "../../../_components/RunStatusLabel";
+import { AgentMarker } from "@/components/agent-marker";
+import { RunStatusLabel } from "@/components/run-status-label";
 import { sortFindings } from "../../../_lib/finding-order";
-import { formatWallClock } from "../../../_lib/format";
+import { formatSeconds } from "@/lib/run-estimates";
 import { AlsoFlaggedBy } from "../AlsoFlaggedBy";
 import { s } from "./styles";
 
@@ -105,7 +105,7 @@ export function TabsView({
               {column.status === "done" && column.duration_ms != null && (
                 <span>
                   {t("tabs.durationCost", {
-                    seconds: formatWallClock(column.duration_ms),
+                    seconds: formatSeconds(column.duration_ms),
                     cost: formatUsd(column.cost_usd),
                   })}
                 </span>

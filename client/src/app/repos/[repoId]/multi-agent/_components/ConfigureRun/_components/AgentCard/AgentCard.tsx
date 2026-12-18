@@ -1,5 +1,5 @@
 import { Checkbox } from "@devdigest/ui";
-import { AgentMarker } from "@/app/repos/[repoId]/multi-agent/_components/AgentMarker";
+import { AgentMarker } from "@/components/agent-marker";
 import { s } from "./styles";
 
 /**

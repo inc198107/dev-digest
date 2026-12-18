@@ -3,10 +3,10 @@
 import { useTranslations } from "next-intl";
 import type { AgentColumn, MultiAgentRun } from "@devdigest/shared";
 import { CircularScore, SeverityBadge, formatUsd } from "@devdigest/ui";
-import { AgentMarker } from "../../../_components/AgentMarker";
-import { RunStatusLabel } from "../../../_components/RunStatusLabel";
+import { AgentMarker } from "@/components/agent-marker";
+import { RunStatusLabel } from "@/components/run-status-label";
 import { sortFindings } from "../../../_lib/finding-order";
-import { formatWallClock } from "../../../_lib/format";
+import { formatSeconds } from "@/lib/run-estimates";
 import { AlsoFlaggedBy } from "../AlsoFlaggedBy";
 import { MAX_FIT_COLUMNS } from "./constants";
 import { s } from "./styles";
@@ -43,7 +43,7 @@ function Column({
           <div style={s.stats}>
             {column.score != null && <CircularScore score={column.score} size={32} stroke={3} />}
             {column.duration_ms != null && (
-              <span>{t("column.duration", { seconds: formatWallClock(column.duration_ms) })}</span>
+              <span>{t("column.duration", { seconds: formatSeconds(column.duration_ms) })}</span>
             )}
             <span>{formatUsd(column.cost_usd)}</span>
           </div>

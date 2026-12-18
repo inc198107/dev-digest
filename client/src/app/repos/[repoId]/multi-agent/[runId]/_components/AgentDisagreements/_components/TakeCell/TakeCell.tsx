@@ -3,8 +3,8 @@
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { FindingRecord, GroupTake } from "@devdigest/shared";
-import { AgentMarker } from "../../../../../_components/AgentMarker";
-import { RunStatusLabel } from "../../../../../_components/RunStatusLabel";
+import { AgentMarker } from "@/components/agent-marker";
+import { RunStatusLabel } from "@/components/run-status-label";
 import { s } from "./styles";
 
 /**

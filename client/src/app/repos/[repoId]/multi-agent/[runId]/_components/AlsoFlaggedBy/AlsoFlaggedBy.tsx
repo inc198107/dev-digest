@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { MultiAgentRun } from "@devdigest/shared";
-import { AgentMarker } from "../../../_components/AgentMarker";
+import { AgentMarker } from "@/components/agent-marker";
 import { groupByFindingId, otherAgentsInGroup } from "../../../_lib/groups";
 import { s } from "./styles";
 

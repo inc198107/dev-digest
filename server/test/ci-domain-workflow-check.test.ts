@@ -214,6 +214,82 @@ describe('ci workflow check (AC-26)', () => {
     expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toEqual([]);
   });
 
+  it('AC-26a fails closed when a merge chain is too deep to read for the on value', () => {
+    const chain = ['x-a0: &a0\n  pull_request_target: null'];
+    for (let i = 1; i <= 9; i += 1) chain.push(`x-a${i}: &a${i}\n  <<: *a${i - 1}`);
+    const text = edit('on:\n  pull_request:\n    types: [opened, synchronize]', `${chain.join('\n')}\non:\n  <<: *a9`);
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target');
+    /** A chain deeper than the limit must not produce an empty result: the rule reports it cannot verify. */
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    /** The violation says the workflow could not be verified. */
+    expect(found[0]?.message).toMatch(/Could not verify/);
+  });
+
+  it('AC-26b fails closed when a merge chain is too deep to read for job permissions', () => {
+    const chain = ['x-p0: &p0\n  permissions:\n    contents: write'];
+    for (let i = 1; i <= 9; i += 1) chain.push(`x-p${i}: &p${i}\n  <<: *p${i - 1}`);
+    const text = edit('jobs:\n', `${chain.join('\n')}\njobs:\n`).replace('    runs-on: ubuntu-latest', '    <<: *p9\n    runs-on: ubuntu-latest');
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'permissions');
+    /** The hidden job-level permissions are not silently trusted: a permissions violation is reported. */
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    /** The violation says the workflow could not be verified. */
+    expect(found.some((v) => /Could not verify/.test(v.message))).toBe(true);
+  });
+
+  it('AC-26e flags a run value whose expression holds }} inside a string literal', () => {
+    const text = edit('            node .devdigest/runner/index.js', "            echo ${{ format('}}', github.head_ref) }}");
+    /** The text after the quoted }} is still scanned, so the head_ref reference is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toHaveLength(1);
+  });
+
+  it('AC-26e flags a run value with an unterminated expression', () => {
+    const text = edit('            node .devdigest/runner/index.js', '            echo ${{ github.sha');
+    /** An expression that cannot be split unambiguously counts as untrusted. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toHaveLength(1);
+  });
+
+  it('AC-26e leaves a quoted string without }} in a run expression alone', () => {
+    const text = edit('            node .devdigest/runner/index.js', "            echo ${{ format('{0}', github.sha) }}");
+    /** A normal quoted literal does not make the expression ambiguous. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toEqual([]);
+  });
+
+  it('AC-26d finds a foreign secret that follows }} inside a string literal', () => {
+    const text = edit('GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}', "GITHUB_TOKEN: ${{ format('}}') && secrets.FOO }}");
+    /** The secret after the quoted }} is still scanned, so it is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'foreign_secret').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('AC-26a reads an alias key that names pull_request_target', () => {
+    const text = edit('on:\n  pull_request:\n    types: [opened, synchronize]', 'x-k: &k pull_request_target\non:\n  *k : {}');
+    /** The alias key is followed to its scalar, so the forbidden trigger is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target')).toHaveLength(1);
+  });
+
+  it('AC-26e reads an alias key that names run', () => {
+    const text = edit('jobs:\n', 'x-k:\n  &k run: ok\njobs:\n').replace('          PR_NUMBER: ${{ github.event.pull_request.number }}', '          PR_NUMBER: ${{ github.event.pull_request.number }}\n          *k : ${{ github.head_ref }}');
+    /** The fixture really uses an alias key. */
+    expect(text).toContain('*k : ${{ github.head_ref }}');
+    /** The alias key is followed to run, so the head_ref interpolation is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toHaveLength(1);
+  });
+
+  it('AC-26c reads an alias key that names uses', () => {
+    const text = edit('jobs:\n', `x-u:\n  &u uses: actions/checkout@${'a'.repeat(40)}\njobs:\n`).replace('          PR_NUMBER: ${{ github.event.pull_request.number }}', '          PR_NUMBER: ${{ github.event.pull_request.number }}\n          *u : evil/action@v1');
+    /** The alias key is followed to uses, so the unpinned action is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'unpinned_action')).toHaveLength(1);
+  });
+
+  it('AC-26 fails closed on a key that is a collection or an alias to one', () => {
+    const complex = edit('jobs:\n', 'x-c:\n  ? [a, b]\n  : value\njobs:\n');
+    const aliased = edit('jobs:\n', 'x-m: &m {a: 1}\nx-d:\n  *m : value\njobs:\n');
+    for (const text of [complex, aliased]) {
+      const rules = new Set(checkWorkflow(text, 'github_review').filter((v) => /Could not verify/.test(v.message)).map((v) => v.rule));
+      /** An unreadable key reports a could-not-verify violation for every rule a key lookup could hide. */
+      expect([...rules].sort()).toEqual(['fork_guard', 'permissions', 'pull_request_target', 'unpinned_action', 'untrusted_interpolation']);
+    }
+  });
+
   it('AC-26e allows github.event in env values', () => {
     /** The generated PR_NUMBER env value is not a violation. */
     expect(BASE).toContain('PR_NUMBER: ${{ github.event.pull_request.number }}');

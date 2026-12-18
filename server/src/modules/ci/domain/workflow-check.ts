@@ -31,24 +31,76 @@ const FORK_GUARDS: readonly (readonly [string, string])[] = [
   ['github.event.pull_request.head.repo.id', 'github.event.pull_request.base.repo.id'],
 ];
 
+/** The expressions of a text and whether any of them could not be split unambiguously. */
+interface ScannedExpressions {
+  /** The expression bodies, in order; an ambiguous expression contributes the whole rest of the text. */
+  bodies: string[];
+  /** True when an expression is unterminated or holds `}}` inside a string literal. */
+  ambiguous: boolean;
+}
+
 /**
- * Lists the `${{ … }}` expressions of a text.
+ * Lists the `${{ … }}` expressions of a text. An expression ends at the first `}}` outside a
+ * single-quoted string literal (`''` is an escaped quote). When the end cannot be found that way, or a
+ * `}}` sits inside a string literal (parsers may disagree about it), the expression is ambiguous: its
+ * body becomes the whole rest of the text, so every rule scans a superset, and the caller is told.
+ *
+ * @param text The text to scan.
+ * @returns The expression bodies, in order, and the ambiguity flag.
+ */
+function scanExpressions(text: string): ScannedExpressions {
+  const bodies: string[] = [];
+  let ambiguous = false;
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf('${{', from);
+    if (start < 0) break;
+    let inString = false;
+    let end = -1;
+    let braceInString = false;
+    for (let i = start + 3; i < text.length; i += 1) {
+      const ch = text[i];
+      if (ch === "'") inString = !inString;
+      else if (ch === '}' && text[i + 1] === '}') {
+        if (!inString) {
+          end = i;
+          break;
+        }
+        braceInString = true;
+      }
+    }
+    if (end < 0 || braceInString) {
+      ambiguous = true;
+      bodies.push(text.slice(start + 3));
+      if (end < 0) break;
+    } else {
+      bodies.push(text.slice(start + 3, end));
+    }
+    from = end + 2;
+  }
+  return { bodies, ambiguous };
+}
+
+/**
+ * Lists the `${{ … }}` expression bodies of a text.
  *
  * @param text The text to scan.
  * @returns The expression bodies, in order.
  */
 function expressionsOf(text: string): string[] {
-  const out: string[] = [];
-  let from = 0;
-  for (;;) {
-    const start = text.indexOf('${{', from);
-    if (start < 0) break;
-    const end = text.indexOf('}}', start + 3);
-    if (end < 0) break;
-    out.push(text.slice(start + 3, end));
-    from = end + 2;
-  }
-  return out;
+  return scanExpressions(text).bodies;
+}
+
+/**
+ * Tells whether a value interpolates something a pull request author controls: a reference to an
+ * untrusted `github` property, or an expression that cannot be split unambiguously.
+ *
+ * @param value The text of a `run` value.
+ * @returns True when the value is untrusted.
+ */
+function isUntrustedRun(value: string): boolean {
+  const scanned = scanExpressions(value);
+  return scanned.ambiguous || scanned.bodies.some((e) => UNTRUSTED_REF.test(e));
 }
 
 /**
@@ -117,25 +169,51 @@ function deref(node: unknown, doc: Document): unknown {
   return isAlias(node) ? node.resolve(doc) : node;
 }
 
+/** The deepest chain of `<<` merges the check follows; a deeper chain cannot be verified. */
+const MAX_MERGE_DEPTH = 8;
+
+/** Records that a lookup gave up, so the caller can fail closed instead of trusting an empty result. */
+interface Reach {
+  /** True when a merge chain was deeper than MAX_MERGE_DEPTH and its pairs were not read. */
+  overflow: boolean;
+}
+
+/**
+ * Reads the plain name of a pair key; an alias key is followed.
+ *
+ * @param pair The pair.
+ * @param doc The document that owns the anchors.
+ * @returns The key as a string, or undefined when the key is not a scalar after following aliases.
+ */
+function keyName(pair: Pair, doc: Document): string | undefined {
+  const key = deref(pair.key, doc);
+  return isScalar(key) ? String(key.value) : undefined;
+}
+
 /**
  * Lists the pairs of a map the way a YAML consumer sees them: an alias is followed and the pairs
  * merged in through a `<<` key follow the map's own pairs, so a lookup by key finds the own pair first.
  *
  * @param node The map node, possibly an alias.
  * @param doc The document that owns the anchors.
+ * @param reach Set to overflow when a merge chain is too deep to read.
  * @param depth Recursion guard for nested merges.
  * @returns The own pairs, then the merged ones; empty when the node is not a map.
  */
-function entriesOf(node: unknown, doc: Document, depth = 0): Pair[] {
+function entriesOf(node: unknown, doc: Document, reach: Reach, depth = 0): Pair[] {
   const target = deref(node, doc);
-  if (!isMap(target) || depth > 8) return [];
+  if (!isMap(target)) return [];
+  if (depth > MAX_MERGE_DEPTH) {
+    reach.overflow = true;
+    return [];
+  }
   const own: Pair[] = [];
   const merged: Pair[] = [];
   for (const item of target.items) {
-    if (isScalar(item.key) && item.key.value === '<<') {
+    if (keyName(item, doc) === '<<') {
       const source = deref(item.value, doc);
       const sources = isSeq(source) ? source.items : [source];
-      for (const s of sources) merged.push(...entriesOf(s, doc, depth + 1));
+      for (const s of sources) merged.push(...entriesOf(s, doc, reach, depth + 1));
     } else {
       own.push(item);
     }
@@ -149,10 +227,27 @@ function entriesOf(node: unknown, doc: Document, depth = 0): Pair[] {
  * @param node The map node, possibly an alias.
  * @param doc The document that owns the anchors.
  * @param key The key to look for.
+ * @param reach Set to overflow when a merge chain is too deep to read.
  * @returns The matching pairs, own first.
  */
-function pairsNamed(node: unknown, doc: Document, key: string): Pair[] {
-  return entriesOf(node, doc).filter((p) => isScalar(p.key) && p.key.value === key);
+function pairsNamed(node: unknown, doc: Document, key: string, reach: Reach): Pair[] {
+  return entriesOf(node, doc, reach).filter((p) => keyName(p, doc) === key);
+}
+
+/**
+ * Finds the pairs whose key cannot be read as a plain name: a collection key, or an alias that does
+ * not lead to a scalar. Such a key can hide `on`, `uses`, `run` or `permissions` from every lookup.
+ *
+ * @param root The document root.
+ * @param doc The document that owns the anchors.
+ * @returns The pairs with an unreadable key.
+ */
+function opaqueKeyPairs(root: unknown, doc: Document): Pair[] {
+  const found: Pair[] = [];
+  walkPairs(root, (pair) => {
+    if (keyName(pair, doc) === undefined) found.push(pair);
+  });
+  return found;
 }
 
 /**
@@ -240,10 +335,10 @@ function checkRaw(text: string, errorMessage: string): CiWorkflowViolation[] {
     if (runKey) {
       const value = (runKey[2] ?? '').trim();
       if (/^[|>]/.test(value) || value === '') runIndent = indent;
-      else if (expressionsOf(value).some((e) => UNTRUSTED_REF.test(e))) {
+      else if (isUntrustedRun(value)) {
         out.push({ rule: 'untrusted_interpolation', line, message: 'A run value interpolates github.event or github.head_ref' });
       }
-    } else if (inRunBlock && expressionsOf(raw).some((e) => UNTRUSTED_REF.test(e))) {
+    } else if (inRunBlock && isUntrustedRun(raw)) {
       out.push({ rule: 'untrusted_interpolation', line, message: 'A run value interpolates github.event or github.head_ref' });
     }
   });
@@ -270,7 +365,8 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
   const out: CiWorkflowViolation[] = [];
   const root = doc.contents;
 
-  for (const pair of pairsNamed(root, doc, 'on')) {
+  const reachOn: Reach = { overflow: false };
+  for (const pair of pairsNamed(root, doc, 'on', reachOn)) {
     const on = deref(pair.value, doc);
     const flag = (node: unknown): void => {
       out.push({ rule: 'pull_request_target', line: lineOf(node) ?? lineOf(pair.key), message: 'The workflow must not use the pull_request_target trigger' });
@@ -282,24 +378,31 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
         if (isScalar(item) && item.value === 'pull_request_target') flag(raw);
       }
     } else if (isMap(on)) {
-      for (const item of entriesOf(on, doc)) if (isScalar(item.key) && item.key.value === 'pull_request_target') flag(item.key);
+      for (const item of entriesOf(on, doc, reachOn)) if (keyName(item, doc) === 'pull_request_target') flag(item.key);
     }
+  }
+  if (reachOn.overflow) {
+    out.push({ rule: 'pull_request_target', line: null, message: 'Could not verify the triggers: merge keys are nested too deeply' });
   }
 
   const expected = { contents: 'read', 'pull-requests': postAs === 'none' ? 'read' : 'write' };
-  const rootPermissions = pairsNamed(root, doc, 'permissions');
+  const reachPermissions: Reach = { overflow: false };
+  const rootPermissions = pairsNamed(root, doc, 'permissions', reachPermissions);
   const permissions = rootPermissions[0];
-  const permissionsOk = rootPermissions.length > 0 && rootPermissions.every((p) => permissionsMatch(p.value, doc, expected));
+  const permissionsOk =
+    rootPermissions.length > 0 && !reachPermissions.overflow && rootPermissions.every((p) => permissionsMatch(p.value, doc, expected));
   if (!permissionsOk) {
     out.push({
       rule: 'permissions',
       line: permissions ? lineOf(permissions.key) : null,
-      message: `Top-level permissions must be exactly contents: read and pull-requests: ${expected['pull-requests']}`,
+      message: reachPermissions.overflow
+        ? 'Could not verify the top-level permissions: merge keys are nested too deeply'
+        : `Top-level permissions must be exactly contents: read and pull-requests: ${expected['pull-requests']}`,
     });
   }
 
   walkPairs(root, (pair) => {
-    if (isScalar(pair.key) && pair.key.value === 'uses') {
+    if (keyName(pair, doc) === 'uses') {
       const value = isScalar(pair.value) && typeof pair.value.value === 'string' ? pair.value.value.trim() : '';
       if (!PINNED_USES.test(value)) {
         out.push({ rule: 'unpinned_action', line: lineOf(pair.key), message: `Action ${value || '(unreadable)'} is not pinned to a 40-character commit SHA` });
@@ -318,21 +421,23 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
   });
 
   walkPairs(root, (pair) => {
-    if (!(isScalar(pair.key) && pair.key.value === 'run')) return;
+    if (keyName(pair, doc) !== 'run') return;
     const runValue = deref(pair.value, doc);
     if (!isScalar(runValue) || typeof runValue.value !== 'string') return;
-    if (expressionsOf(runValue.value).some((e) => UNTRUSTED_REF.test(e))) {
+    if (isUntrustedRun(runValue.value)) {
       out.push({ rule: 'untrusted_interpolation', line: lineOf(pair.value), message: 'A run value interpolates github.event or github.head_ref' });
     }
   });
 
-  const jobsPair = pairsNamed(root, doc, 'jobs')[0];
+  const reachJobs: Reach = { overflow: false };
+  const reachJobPermissions: Reach = { overflow: false };
+  const jobsPair = pairsNamed(root, doc, 'jobs', reachJobs)[0];
   let jobCount = 0;
-  for (const job of entriesOf(jobsPair?.value, doc)) {
+  for (const job of entriesOf(jobsPair?.value, doc, reachJobs)) {
     if (!isPair(job)) continue;
     jobCount += 1;
     const body = deref(job.value, doc);
-    const jobPermissions = pairsNamed(body, doc, 'permissions');
+    const jobPermissions = pairsNamed(body, doc, 'permissions', reachJobPermissions);
     const badPermissions = jobPermissions.find((p) => !permissionsMatch(p.value, doc, expected));
     if (badPermissions) {
       out.push({
@@ -341,7 +446,7 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
         message: `Job-level permissions must be exactly contents: read and pull-requests: ${expected['pull-requests']}`,
       });
     }
-    const cond = pairsNamed(body, doc, 'if')[0];
+    const cond = pairsNamed(body, doc, 'if', reachJobs)[0];
     const condValue = deref(cond?.value, doc);
     const text2 = isScalar(condValue) ? String(condValue.value ?? '') : '';
     if (!hasForkGuard(text2)) {
@@ -350,6 +455,20 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
   }
   if (jobCount === 0) {
     out.push({ rule: 'fork_guard', line: null, message: 'The workflow has no job with a fork guard' });
+  }
+  if (reachJobs.overflow) {
+    out.push({ rule: 'fork_guard', line: null, message: 'Could not verify the jobs: merge keys are nested too deeply' });
+  }
+  if (reachJobPermissions.overflow) {
+    out.push({ rule: 'permissions', line: null, message: 'Could not verify the job-level permissions: merge keys are nested too deeply' });
+  }
+
+  for (const pair of opaqueKeyPairs(root, doc)) {
+    const line = lineOf(pair.key);
+    const message = 'Could not verify the workflow: a key is not a plain name (a collection, or an alias that does not lead to a scalar)';
+    for (const rule of ['pull_request_target', 'permissions', 'unpinned_action', 'untrusted_interpolation', 'fork_guard'] as const) {
+      out.push({ rule, line, message });
+    }
   }
   return out;
 }

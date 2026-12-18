@@ -157,11 +157,6 @@
   {
     "rule": "route-declares-response",
     "file": "src/modules/reviews/routes.ts",
-    "text": "app.post("
-  },
-  {
-    "rule": "route-declares-response",
-    "file": "src/modules/reviews/routes.ts",
     "text": "app.get("
   },
   {

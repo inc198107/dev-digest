@@ -152,6 +152,68 @@ describe('ci workflow check (AC-26)', () => {
     expect(checkWorkflow(text, "github_review").filter((v) => v.rule === "permissions")).toEqual([]);
   });
 
+  it('AC-26a flags a pull_request_target trigger reached through an alias of the on value', () => {
+    const text = edit('on:\n  pull_request:\n    types: [opened, synchronize]', 'x-t: &t\n  pull_request_target:\n    types: [opened]\non: *t');
+    /** The fixture really keeps the trigger behind an alias. */
+    expect(text).toContain('on: *t');
+    /** The alias is followed, so the forbidden trigger is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target')).toHaveLength(1);
+  });
+
+  it('AC-26a flags a pull_request_target trigger merged into on with a merge key', () => {
+    const text = edit('on:\n  pull_request:\n    types: [opened, synchronize]', 'x-t: &t\n  pull_request_target:\n    types: [opened]\non:\n  <<: *t\n  pull_request:\n    types: [opened]');
+    /** The merged-in key is read like an own key, so the forbidden trigger is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target')).toHaveLength(1);
+  });
+
+  it('AC-26a flags a pull_request_target item of an on list that is an alias', () => {
+    const text = edit('on:\n  pull_request:\n    types: [opened, synchronize]', 'x-e: &e pull_request_target\non: [pull_request, *e]');
+    /** An aliased list item is followed, so the forbidden trigger is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'pull_request_target')).toHaveLength(1);
+  });
+
+  it('AC-26b flags job permissions that arrive through a merge key', () => {
+    const text = edit('jobs:\n', 'x-p: &p\n  permissions:\n    contents: write\njobs:\n').replace('    runs-on: ubuntu-latest', '    <<: *p\n    runs-on: ubuntu-latest');
+    /** The fixture really merges the wider permissions into the job. */
+    expect(text).toContain('<<: *p');
+    const found = checkWorkflow(text, 'github_review').filter((v) => v.rule === 'permissions');
+    /** The merged permissions are read as the job's own and rejected. */
+    expect(found).toHaveLength(1);
+    /** The violation is labelled as job-level. */
+    expect(found[0]?.message).toMatch(/Job-level/);
+  });
+
+  it('AC-26b flags top-level permissions that arrive through a merge key', () => {
+    const text = edit('permissions:\n  contents: read\n  pull-requests: write\n', 'x-p: &p\n  contents: write\n  pull-requests: write\npermissions: *p\n');
+    /** An aliased top-level block with a wider scope is rejected. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'permissions')).toHaveLength(1);
+  });
+
+  it('AC-26f accepts a fork guard that the job receives through a merge key', () => {
+    const text = edit('jobs:\n', 'x-g: &g\n  if: github.event.pull_request.head.repo.full_name == github.repository\njobs:\n')
+      .replace('    if: github.event.pull_request.head.repo.full_name == github.repository\n', '    <<: *g\n');
+    /** The fixture really takes the guard from the merge key. */
+    expect(text).toContain('<<: *g');
+    /** The merged guard counts, so no fork guard violation is reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'fork_guard')).toEqual([]);
+  });
+
+  it('AC-26e flags the whole github context and its untrusted properties inside a run value', () => {
+    const whole = edit('            node .devdigest/runner/index.js', "            echo '${{ toJSON(github) }}'");
+    const bare = edit('            node .devdigest/runner/index.js', '            echo ${{ github }}');
+    const ref = edit('            node .devdigest/runner/index.js', '            echo ${{ github.event.pull_request.title }}');
+    for (const text of [whole, bare, ref]) {
+      /** Each form that can carry pull request text is flagged once. */
+      expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toHaveLength(1);
+    }
+  });
+
+  it('AC-26e allows author-independent github properties inside a run value', () => {
+    const text = edit('            node .devdigest/runner/index.js', '            echo ${{ github.repository }} ${{ github.run_id }} ${{ github[\'sha\'] }}');
+    /** Properties no pull request author controls are not reported. */
+    expect(checkWorkflow(text, 'github_review').filter((v) => v.rule === 'untrusted_interpolation')).toEqual([]);
+  });
+
   it('AC-26e allows github.event in env values', () => {
     /** The generated PR_NUMBER env value is not a violation. */
     expect(BASE).toContain('PR_NUMBER: ${{ github.event.pull_request.number }}');

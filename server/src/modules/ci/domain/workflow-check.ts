@@ -13,8 +13,17 @@ const ALLOWED_SECRETS: ReadonlySet<string> = new Set(['OPENROUTER_API_KEY', 'GIT
 /** Header of an action reference that is pinned to a full commit SHA. */
 const PINNED_USES = /@[0-9a-fA-F]{40}$/;
 
-/** A `github.event` or `github.head_ref` reference in dot or bracket form. */
-const UNTRUSTED_REF = /\bgithub\s*(?:\.\s*(?:event|head_ref)\b|\[\s*['"](?:event|head_ref)['"]\s*\])/i;
+/**
+ * Properties of the `github` context that no pull request author controls; any other use of `github`
+ * (`github.event`, `github.head_ref`, `toJSON(github)`, a bare `github`) counts as untrusted.
+ */
+const SAFE_GITHUB_PROPS = 'repository|repository_owner|run_id|run_number|run_attempt|sha|server_url|workflow|event_name';
+
+/** A reference to the `github` context that is not a property from the safe list. */
+const UNTRUSTED_REF = new RegExp(
+  `\\bgithub\\b(?!\\s*(?:\\.\\s*(?:${SAFE_GITHUB_PROPS})\\b(?!\\s*[.[])|\\[\\s*['"](?:${SAFE_GITHUB_PROPS})['"]\\s*\\]))`,
+  'i',
+);
 
 /** Accepted operand pairs of the fork guard, lowercase and without spaces. */
 const FORK_GUARDS: readonly (readonly [string, string])[] = [
@@ -106,6 +115,44 @@ function hasForkGuard(condition: string): boolean {
  */
 function deref(node: unknown, doc: Document): unknown {
   return isAlias(node) ? node.resolve(doc) : node;
+}
+
+/**
+ * Lists the pairs of a map the way a YAML consumer sees them: an alias is followed and the pairs
+ * merged in through a `<<` key follow the map's own pairs, so a lookup by key finds the own pair first.
+ *
+ * @param node The map node, possibly an alias.
+ * @param doc The document that owns the anchors.
+ * @param depth Recursion guard for nested merges.
+ * @returns The own pairs, then the merged ones; empty when the node is not a map.
+ */
+function entriesOf(node: unknown, doc: Document, depth = 0): Pair[] {
+  const target = deref(node, doc);
+  if (!isMap(target) || depth > 8) return [];
+  const own: Pair[] = [];
+  const merged: Pair[] = [];
+  for (const item of target.items) {
+    if (isScalar(item.key) && item.key.value === '<<') {
+      const source = deref(item.value, doc);
+      const sources = isSeq(source) ? source.items : [source];
+      for (const s of sources) merged.push(...entriesOf(s, doc, depth + 1));
+    } else {
+      own.push(item);
+    }
+  }
+  return [...own, ...merged];
+}
+
+/**
+ * Finds every pair with a key in the entries of a map (the own pair and the merged ones).
+ *
+ * @param node The map node, possibly an alias.
+ * @param doc The document that owns the anchors.
+ * @param key The key to look for.
+ * @returns The matching pairs, own first.
+ */
+function pairsNamed(node: unknown, doc: Document, key: string): Pair[] {
+  return entriesOf(node, doc).filter((p) => isScalar(p.key) && p.key.value === key);
 }
 
 /**
@@ -223,25 +270,26 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
   const out: CiWorkflowViolation[] = [];
   const root = doc.contents;
 
-  if (isMap(root)) {
-    for (const pair of root.items) {
-      if (!isScalar(pair.key) || pair.key.value !== 'on') continue;
-      const on = pair.value;
-      const flag = (node: unknown): void => {
-        out.push({ rule: 'pull_request_target', line: lineOf(node), message: 'The workflow must not use the pull_request_target trigger' });
-      };
-      if (isScalar(on) && on.value === 'pull_request_target') flag(on);
-      else if (isSeq(on)) {
-        for (const item of on.items) if (isScalar(item) && item.value === 'pull_request_target') flag(item);
-      } else if (isMap(on)) {
-        for (const item of on.items) if (isScalar(item.key) && item.key.value === 'pull_request_target') flag(item.key);
+  for (const pair of pairsNamed(root, doc, 'on')) {
+    const on = deref(pair.value, doc);
+    const flag = (node: unknown): void => {
+      out.push({ rule: 'pull_request_target', line: lineOf(node) ?? lineOf(pair.key), message: 'The workflow must not use the pull_request_target trigger' });
+    };
+    if (isScalar(on) && on.value === 'pull_request_target') flag(on);
+    else if (isSeq(on)) {
+      for (const raw of on.items) {
+        const item = deref(raw, doc);
+        if (isScalar(item) && item.value === 'pull_request_target') flag(raw);
       }
+    } else if (isMap(on)) {
+      for (const item of entriesOf(on, doc)) if (isScalar(item.key) && item.key.value === 'pull_request_target') flag(item.key);
     }
   }
 
   const expected = { contents: 'read', 'pull-requests': postAs === 'none' ? 'read' : 'write' };
-  const permissions = isMap(root) ? root.items.find((p) => isScalar(p.key) && p.key.value === 'permissions') : undefined;
-  const permissionsOk = permissions ? permissionsMatch(permissions.value, doc, expected) : false;
+  const rootPermissions = pairsNamed(root, doc, 'permissions');
+  const permissions = rootPermissions[0];
+  const permissionsOk = rootPermissions.length > 0 && rootPermissions.every((p) => permissionsMatch(p.value, doc, expected));
   if (!permissionsOk) {
     out.push({
       rule: 'permissions',
@@ -278,27 +326,26 @@ export function checkWorkflow(text: string, postAs: CiPostAs): CiWorkflowViolati
     }
   });
 
-  const jobsPair = isMap(root) ? root.items.find((p) => isScalar(p.key) && p.key.value === 'jobs') : undefined;
-  const jobs = jobsPair?.value;
+  const jobsPair = pairsNamed(root, doc, 'jobs')[0];
   let jobCount = 0;
-  if (isMap(jobs)) {
-    for (const job of jobs.items) {
-      if (!isPair(job)) continue;
-      jobCount += 1;
-      const body = job.value;
-      const jobPermissions = isMap(body) ? body.items.find((p) => isScalar(p.key) && p.key.value === 'permissions') : undefined;
-      if (jobPermissions && !permissionsMatch(jobPermissions.value, doc, expected)) {
-        out.push({
-          rule: 'permissions',
-          line: lineOf(jobPermissions.key),
-          message: `Job-level permissions must be exactly contents: read and pull-requests: ${expected['pull-requests']}`,
-        });
-      }
-      const cond = isMap(body) ? body.items.find((p) => isScalar(p.key) && p.key.value === 'if') : undefined;
-      const text2 = cond && isScalar(cond.value) ? String(cond.value.value ?? '') : '';
-      if (!hasForkGuard(text2)) {
-        out.push({ rule: 'fork_guard', line: lineOf(job.key), message: 'Every job needs an if: that runs only when the head repository is the base repository' });
-      }
+  for (const job of entriesOf(jobsPair?.value, doc)) {
+    if (!isPair(job)) continue;
+    jobCount += 1;
+    const body = deref(job.value, doc);
+    const jobPermissions = pairsNamed(body, doc, 'permissions');
+    const badPermissions = jobPermissions.find((p) => !permissionsMatch(p.value, doc, expected));
+    if (badPermissions) {
+      out.push({
+        rule: 'permissions',
+        line: lineOf(badPermissions.key),
+        message: `Job-level permissions must be exactly contents: read and pull-requests: ${expected['pull-requests']}`,
+      });
+    }
+    const cond = pairsNamed(body, doc, 'if')[0];
+    const condValue = deref(cond?.value, doc);
+    const text2 = isScalar(condValue) ? String(condValue.value ?? '') : '';
+    if (!hasForkGuard(text2)) {
+      out.push({ rule: 'fork_guard', line: lineOf(job.key), message: 'Every job needs an if: that runs only when the head repository is the base repository' });
     }
   }
   if (jobCount === 0) {

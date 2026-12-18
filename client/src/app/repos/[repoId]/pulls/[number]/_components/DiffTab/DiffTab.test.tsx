@@ -2,10 +2,12 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { FindingRecord, PrFile, ReviewRecord, SmartDiffResponse } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
 import shellMessages from "../../../../../../../../messages/en/shell.json";
 import briefMessages from "../../../../../../../../messages/en/brief.json";
+import evalMessages from "../../../../../../../../messages/en/eval.json";
 
 const state: { reviews: ReviewRecord[]; smart: SmartDiffResponse | undefined } = {
   reviews: [],
@@ -13,6 +15,8 @@ const state: { reviews: ReviewRecord[]; smart: SmartDiffResponse | undefined } =
 };
 
 const mutate = vi.fn();
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock("../../../../../../../lib/hooks/reviews", () => ({
   usePrComments: () => ({ data: [] }),
@@ -72,12 +76,14 @@ function reviewWith(findings: FindingRecord[]): ReviewRecord {
 /** Mounts the tab with intl messages for the tab and the viewer. */
 function mount(target: { file: string; line: number | null } | null = null) {
   render(
-    <NextIntlClientProvider
-      locale="en"
-      messages={{ prReview: messages, shell: shellMessages, brief: briefMessages }}
-    >
-      <DiffTab prId="pr1" filesCount={5} files={files} target={target} />
-    </NextIntlClientProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider
+        locale="en"
+        messages={{ prReview: messages, shell: shellMessages, brief: briefMessages, eval: evalMessages }}
+      >
+        <DiffTab prId="pr1" filesCount={5} files={files} target={target} />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -188,7 +194,7 @@ describe("DiffTab", () => {
     expect(screen.getByLabelText("1 file with findings")).toHaveTextContent("1");
   });
 
-  it("sends accept and dismiss for a finding card shown in the diff", async () => {
+  it("SPEC-05 AC-1: sends accept and dismiss and shows the eval action for a finding card shown in the diff", async () => {
     state.smart = smart;
     const user = userEvent.setup();
     state.reviews = [
@@ -210,6 +216,8 @@ describe("DiffTab", () => {
       ]),
     ];
     mount();
+    /** an undecided finding in the diff cannot be turned into an eval case yet (AC-3) */
+    expect(screen.getByRole("button", { name: "Turn into eval case" })).toHaveAttribute("aria-disabled", "true");
     await user.click(screen.getByRole("button", { name: /Accept/ }));
     expect(mutate).toHaveBeenCalledWith({ findingId: "f1", action: "accept", prId: "pr1" });
     await user.click(screen.getByRole("button", { name: /Dismiss/ }));

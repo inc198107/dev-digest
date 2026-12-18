@@ -87,6 +87,7 @@ cd mcp          && npm ci && npm test && npm run typecheck
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd server && pnpm test                                          # both
+cd server && pnpm verify:l06                                    # Eval Pipeline gate (SPEC-05), no model calls
 
 # harness evals (Claude Code subscription; costs model time, not part of the test lanes)
 cd evals && pnpm install && pnpm eval:quality      # static checks, no model calls
@@ -98,6 +99,14 @@ npm i -g agent-browser && agent-browser install
 cd e2e && npm install && npm test
 ```
 
+`pnpm verify:l06` runs these checks, and none of them calls a model:
+- `specs/eval-pipeline.md` exists.
+- Tests for scoring: same file plus overlapping lines matches, `must_not_flag` lowers precision, and the scorer makes no network call.
+- A run reviews its frozen case snapshot: editing a case after the start changes nothing.
+- The server and client copies of the eval Zod contracts are structurally identical (`test/eval-shared-parity.test.ts`).
+- The eval migrations and routes, through the `*.it.test.ts` files. These skip themselves without Docker.
+- `tsc --noEmit` on the server.
+
 ## Conventions
 
 - **Integration tests end in `*.it.test.ts`.** The unit lane excludes that glob
@@ -108,6 +117,15 @@ cd e2e && npm install && npm test
   committed file). CI therefore invokes the split with
   `pnpm exec vitest run …` rather than relying on committed `test:unit` /
   `test:integration` scripts.
+- **Integration tests that build the app use `offlineOverrides()`** (`server/test/helpers/offline.ts`): a
+  `MockSecretsProvider` with no keys and a mocked `openrouter` that answers the PR-intent classifier, so a review
+  run never reaches OpenRouter or GitHub or reads the developer's `~/.devdigest/secrets.json`. Pass the test's own
+  providers as the argument; they win over the defaults.
+- **Eval runs in tests.** The eval executor runs detached from the request, so tests inject
+  `ContainerOverrides.evalBackground` and await its task instead of polling the status, and use a counting fake
+  `openrouter` provider to assert how many model calls a run made (`server/test/eval-runs.it.test.ts`).
+- **429 on a route-level rate limit** is checked on a bare `Fastify()` with `@fastify/rate-limit` registered
+  `global: false` (`server/test/eval-runs-routes.test.ts`); `NODE_ENV=test` turns the global limit off (see `server/README.md`, Environment).
 - **Hermetic by default.** Reach for `src/adapters/mocks.ts` (MockLLMProvider,
   MockGitClient) rather than real network/keys.
 - **E2E specs are deterministic batch JSON** (`e2e/specs/*.flow.json`) using

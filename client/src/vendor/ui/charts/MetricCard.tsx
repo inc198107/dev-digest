@@ -10,13 +10,18 @@ export function MetricCard({
   color,
   trend,
   suffix,
+  deltaText,
+  footer,
 }: {
   label: string;
   value: React.ReactNode;
   delta?: number;
   color?: string;
-  trend?: number[];
+  trend?: (number | null)[];
   suffix?: string;
+  /** Ready-made delta text (e.g. "+3.0 pp"); replaces the formatted number, the arrow still follows the sign of `delta`. */
+  deltaText?: string;
+  footer?: React.ReactNode;
 }) {
   const up = (delta ?? 0) > 0;
   const flat = delta === 0;
@@ -62,10 +67,11 @@ export function MetricCard({
             }}
           >
             <DeltaIcon size={12} />
-            <span className="tnum">{Math.abs(delta).toFixed(2)}</span>
+            <span className="tnum">{deltaText ?? Math.abs(delta).toFixed(2)}</span>
           </span>
         )}
       </div>
+      {footer && <div style={{ marginTop: 10 }}>{footer}</div>}
     </div>
   );
 }

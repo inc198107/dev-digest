@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { FindingRecord, ReviewRecord, SmartDiffGroup } from "@devdigest/shared";
-import { diffFindings, groupFindingFiles, pickLatestReviewPerAgent, severityLabelKey } from "./helpers";
+import { agentIdByFinding, diffFindings, groupFindingFiles, pickLatestReviewPerAgent, severityLabelKey } from "./helpers";
 
 /** Builds a minimal finding. */
 function finding(id: string, over: Partial<FindingRecord> = {}): FindingRecord {
@@ -90,5 +90,18 @@ describe("groupFindingFiles", () => {
       ],
     };
     expect(groupFindingFiles(group)).toBe(2);
+  });
+});
+
+describe("agentIdByFinding", () => {
+  it("maps findings of the latest review per agent to that agent and skips agent-less reviews", () => {
+    const map = agentIdByFinding([
+      review("anon", null, { findings: [finding("x")] }),
+      review("new", "a1", { findings: [finding("f1")] }),
+      review("old", "a1", { findings: [finding("f2")] }),
+      review("b", "a2", { findings: [finding("f3")] }),
+    ]);
+    /** each finding maps to the agent of the latest review of that agent, and agent-less reviews are skipped */
+    expect(Object.fromEntries(map)).toEqual({ f1: "a1", f3: "a2" });
   });
 });

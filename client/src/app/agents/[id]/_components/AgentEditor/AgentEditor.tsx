@@ -1,6 +1,7 @@
 /**
  * AgentEditor — the agent editor tabs: Config (model + system prompt), Skills (linked
- * skills in prompt order) and Context (attached project documents). Evals/Stats/CI come in
+ * skills in prompt order), Context (attached project documents) and Evals (eval cases and runs).
+ * Stats/CI come in
  * later milestones. Tab state lives in ?tab=. Config stays mounted (hidden) while any other
  * tab is shown, so an unsaved config draft survives a switch away and back.
  */
@@ -13,6 +14,7 @@ import type { Agent } from "@devdigest/shared";
 import { ConfigTab } from "./_components/ConfigTab";
 import { SkillsTab } from "./_components/SkillsTab";
 import { ContextTab } from "./_components/ContextTab";
+import { EvalsTab } from "./_components/EvalsTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
 
@@ -30,6 +32,7 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
         </div>
         {tab === "skills" && <SkillsTab agent={agent} />}
         {tab === "context" && <ContextTab agent={agent} />}
+        {tab === "evals" && <EvalsTab agent={agent} />}
       </div>
     </div>
   );

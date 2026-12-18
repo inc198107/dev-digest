@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Review, SkillStats, SkillStatsSummary } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
+import { offlineOverrides } from './helpers/offline.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
@@ -81,7 +82,7 @@ d('skill stats (Postgres)', () => {
       overrides: {
         embedder: new MockEmbedder(),
         git: new MockGitClient({ diff: DIFF }),
-        llm: { openai: new MockLLMProvider('openai', { structured: REVIEW }) },
+        ...offlineOverrides({ openai: new MockLLMProvider('openai', { structured: REVIEW }) }),
       },
     });
   }

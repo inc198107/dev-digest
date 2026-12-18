@@ -13,6 +13,8 @@ export interface ReviewDtoFinding extends Finding {
   review_id: string;
   accepted_at: string | null;
   dismissed_at: string | null;
+  /** Id of the eval case created from this finding, or null (SPEC-05 AC-21). */
+  eval_case_id?: string | null;
 }
 
 export interface ReviewDto {
@@ -33,7 +35,7 @@ export interface ReviewDto {
   findings: ReviewDtoFinding[];
 }
 
-export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
+export function findingRowToDto(row: FindingRow, evalCaseId?: string | null): ReviewDtoFinding {
   return {
     id: row.id,
     severity: row.severity as Finding['severity'],
@@ -51,6 +53,7 @@ export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
     review_id: row.reviewId,
     accepted_at: row.acceptedAt?.toISOString() ?? null,
     dismissed_at: row.dismissedAt?.toISOString() ?? null,
+    ...(evalCaseId !== undefined ? { eval_case_id: evalCaseId } : {}),
   };
 }
 
@@ -60,6 +63,8 @@ export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
  * @param findings - the review's `findings` rows
  * @param agentName - display name of the agent that produced it, if known
  * @param costUsd - USD cost of the producing run (`agent_runs.cost_usd`), if known
+ * @param caseIds - eval case id by finding id; when given, every finding carries `eval_case_id`
+ *   (the id or null)
  * @returns the {@link ReviewDto} served by `GET /pulls/:id/reviews`
  */
 export function reviewToDto(
@@ -67,6 +72,7 @@ export function reviewToDto(
   findings: FindingRow[],
   agentName?: string | null,
   costUsd?: number | null,
+  caseIds?: Map<string, string>,
 ): ReviewDto {
   return {
     id: review.id,
@@ -81,7 +87,7 @@ export function reviewToDto(
     model: review.model,
     cost_usd: costUsd ?? null,
     created_at: review.createdAt.toISOString(),
-    findings: findings.map(findingRowToDto),
+    findings: findings.map((f) => findingRowToDto(f, caseIds ? (caseIds.get(f.id) ?? null) : undefined)),
   };
 }
 

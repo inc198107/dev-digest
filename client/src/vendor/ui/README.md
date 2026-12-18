@@ -35,7 +35,14 @@ components live as flat files at the root.
 | **Nav** | `nav.ts` | `NAV`, `SETTINGS_SECTIONS`, `SHORTCUTS`, `resolveHref()` — route/shortcut config |
 | **Standalone** | `LiveLogStream.tsx`, `ExportWizardSteps.tsx`, `AutoTriggerStatus.tsx` | cross-feature components without a natural layer |
 
-`Drawer` takes an opt-in `trapFocus` prop (default `false`): focus moves into the panel on open, Tab/Shift+Tab cycle inside the dialog, Escape calls `onClose`, and focus returns to the opener on unmount. Use it for new drawers only; legacy drawers (e.g. one hosting a `Modal`) keep the default.
+`Modal` and `Drawer` take an opt-in `trapFocus` prop (default `false`), implemented by `useFocusScope` in `kit/focus-scope.ts`: the panel takes focus on open (`tabIndex={-1}`), Tab/Shift+Tab cycle inside it, Escape calls `onClose`, and focus returns to the opener on unmount. Keys are handled by a **document-level** `keydown` listener, so Escape and Tab still work after the focused control inside the panel became disabled or unmounted. Open traps are kept in a module-level stack and only the topmost reacts, so one Escape closes one dialog (a `Modal` opened from a `Drawer`). `Modal` labels the dialog with its `title` through `aria-labelledby`. Use it for new dialogs; legacy ones keep the default.
+
+## Charts and toasts (eval pipeline additions)
+
+- `LineChart`: `series[].data` is `(number | null)[]`; `null` is a gap in the line, never zero. A series with at most one real point still draws that point. Optional `markers?: ChartMarker[]` (`{ index, label }`) draw a labelled glyph above the chart at a data index; optional `ariaLabel`; `yMin`/`yMax` default to 0.6/1.0.
+- `Sparkline`: `data` is `(number | null)[]`; `null` values are skipped, and it renders nothing when no real value remains.
+- `MetricCard`: `trend?: (number | null)[]`; `deltaText?: string` is ready-made delta text that replaces the formatted number (the arrow still follows the sign of `delta`); `footer?: ReactNode` renders below the tile.
+- Toast actions (app code, `client/src/lib/toast.tsx`, not part of this package): a toast with `actions` lives 8 s (`ACTION_TTL_MS`) instead of 4 s, and its timer pauses while the pointer is over it or focus is inside it.
 
 ## Tokens & theming
 

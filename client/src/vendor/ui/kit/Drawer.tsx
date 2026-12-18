@@ -1,40 +1,10 @@
 import React from "react";
 import { IconBtn } from "../primitives";
+import { useFocusScope } from "./focus-scope";
+import { OverlayPortal } from "./portal";
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/**
- * Opt-in focus management for a dialog panel: focuses the panel on mount and
- * restores focus to the previously focused element on unmount.
- * @param panelRef ref of the `role="dialog"` element
- * @param enabled when false the hook does nothing
- */
-function useFocusScope(panelRef: React.RefObject<HTMLDivElement | null>, enabled: boolean) {
-  React.useEffect(() => {
-    if (!enabled) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    panelRef.current?.focus();
-    return () => {
-      if (opener?.isConnected) opener.focus();
-    };
-  }, [enabled, panelRef]);
-}
-
-/**
- * Side drawer. `trapFocus` is opt-in (default false, so existing drawers keep their
- * behaviour): when true the panel takes focus on open, Tab/Shift+Tab cycle inside it,
- * Escape calls `onClose`, and focus returns to the opener on unmount.
- */
-export function Drawer({
-  width = 720,
-  title,
-  subtitle,
-  onClose,
-  children,
-  footer,
-  trapFocus = false,
-}: {
+/** Props of {@link Drawer}. */
+interface DrawerProps {
   width?: number;
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -42,40 +12,40 @@ export function Drawer({
   children?: React.ReactNode;
   footer?: React.ReactNode;
   trapFocus?: boolean;
-}) {
-  const panelRef = React.useRef<HTMLDivElement>(null);
-  useFocusScope(panelRef, trapFocus);
+}
 
-  /**
-   * Keeps Tab inside the panel and maps Escape to `onClose`.
-   * @param e keydown event bubbling from inside the panel
-   */
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onClose?.();
-      return;
-    }
-    if (e.key !== "Tab") return;
-    const panel = panelRef.current;
-    if (!panel) return;
-    const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) {
-      e.preventDefault();
-      panel.focus();
-      return;
-    }
-    const active = document.activeElement;
-    if (e.shiftKey && (active === first || active === panel)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
+/**
+ * Side drawer, rendered into `document.body` so an ancestor's opacity or stacking context cannot
+ * dim it or paint over it. `trapFocus` is opt-in (default false, so existing drawers keep their
+ * behaviour): when true the panel takes focus on open, Tab/Shift+Tab cycle inside it,
+ * Escape calls `onClose`, and focus returns to the opener on unmount.
+ * @param props The drawer props.
+ * @returns The drawer portal.
+ */
+export function Drawer(props: DrawerProps) {
+  return (
+    <OverlayPortal>
+      <DrawerOverlay {...props} />
+    </OverlayPortal>
+  );
+}
+
+/**
+ * The drawer itself; mounted only once the portal renders, so the focus scope sees the panel.
+ * @param props The drawer props.
+ * @returns The overlay with the drawer panel.
+ */
+function DrawerOverlay({
+  width = 720,
+  title,
+  subtitle,
+  onClose,
+  children,
+  footer,
+  trapFocus = false,
+}: DrawerProps) {
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  useFocusScope(panelRef, trapFocus, onClose);
 
   return (
     <div style={{ position: "fixed", inset: 0, display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
@@ -87,7 +57,7 @@ export function Drawer({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        {...(trapFocus ? { tabIndex: -1, onKeyDown } : {})}
+        {...(trapFocus ? { tabIndex: -1 } : {})}
         style={{
           outline: "none",
           position: "relative",

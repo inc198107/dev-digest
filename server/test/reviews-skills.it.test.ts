@@ -2,10 +2,11 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import type { Review, RunTrace } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
+import { offlineOverrides } from './helpers/offline.js';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
-import { MockEmbedder, MockGitClient, MockLLMProvider, MockSecretsProvider } from '../src/adapters/mocks.js';
+import { MockEmbedder, MockGitClient, MockLLMProvider } from '../src/adapters/mocks.js';
 import { ReviewRepository } from '../src/modules/reviews/repository.js';
 import * as t from '../src/db/schema.js';
 
@@ -49,7 +50,7 @@ d('skills in review runs (Postgres)', () => {
     return buildApp({
       config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
       db: pg.handle.db,
-      overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), llm: { openai: llm } },
+      overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), ...offlineOverrides({ openai: llm }) },
     });
   }
 
@@ -195,7 +196,7 @@ d('skills in review runs (Postgres)', () => {
       const failing = await buildApp({
         config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),
         db: pg.handle.db,
-        overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), secrets: new MockSecretsProvider() },
+        overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), ...offlineOverrides() },
       });
       const created = await failing.inject({
         method: 'POST',

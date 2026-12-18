@@ -80,6 +80,9 @@ flowchart TB
     skills["skills<br/>/skills · /skills/:id · /skills/:id/versions(/:version/restore)<br/>/skills/stats · /skills/:id/stats · /skills/community?q=<br/>/skills/import/(file|url) (preview only)"]
     conventions["conventions<br/>/repos/:id/conventions(/extract|/accepted) · /conventions/:id"]
   end
+  subgraph Evals["Evals"]
+    evalMod["eval<br/>POST /findings/:id/eval-case · GET /agents/:id/eval-cases · GET|PUT|DELETE /eval-cases/:id · POST /eval-cases/:id/confirm<br/>POST|GET /agents/:id/eval-runs (POST 202, 5/min) · GET /eval-runs/compare · GET /eval-runs/:id · POST /eval-runs/:id/cancel · PUT /eval-runs/:id/verdicts · GET /evals/dashboard"]
+  end
   subgraph Intel["Repo intelligence"]
     repoIntel["repo-intel<br/>/repos/:id/index-state · /resync"]
   end
@@ -122,6 +125,35 @@ The routes below are read-only, workspace-scoped and use the shared error envelo
   workspace. `POST /pulls/:id/brief` generates and stores a brief with one model request (429 at 5
   per minute; 502 `external_service_error` when the model fails or returns an invalid output, the
   stored row is then unchanged). Integration test: `test/brief.it.test.ts`.
+
+## Eval pipeline (non-obvious)
+
+`modules/eval/` registers 13 routes (6 in `http/cases-routes.ts`, 7 in `http/runs-routes.ts`), all
+workspace-scoped and using the shared error envelope. Module reference, scoring rule and run lifecycle:
+`src/modules/eval/README.md`. Spec: `../specs/eval-pipeline.md`.
+
+| Route | Notes |
+|-------|-------|
+| `POST /findings/:id/eval-case` | 201. Creates a case from an accepted or dismissed finding. 404 for an unknown finding or agent, 409 `conflict` (`details.case_id`) when the finding already has a case, 422 for an undecided finding, an empty stored diff or a location outside the diff |
+| `GET /agents/:id/eval-cases` | Case summaries with their last result |
+| `GET /eval-cases/:id` · `PUT /eval-cases/:id` · `DELETE /eval-cases/:id` (204) | One case; `PUT` edits name, notes and expectations (`EvalCaseInput`) |
+| `POST /eval-cases/:id/confirm` | Draft to active |
+| `POST /agents/:id/eval-runs` | 202 with the `running` record before the first model call; optional body `{ case_ids }`. Rate limit 5 per minute (`EVAL_RUN_START_RATE_LIMIT`). 409 when the agent already has a running run, 422 over 50 cases (`EVAL_MAX_CASES_PER_RUN`) |
+| `GET /agents/:id/eval-runs` | History with headline run, deltas and trend |
+| `GET /eval-runs/compare?old=&new=` | Declared before `/eval-runs/:id` so the static path wins |
+| `GET /eval-runs/:id` | One run with per-case results |
+| `POST /eval-runs/:id/cancel` | Cancel a running run |
+| `PUT /eval-runs/:id/verdicts` | Store or clear the manual verdict of one pair (`EvalVerdictBody`) |
+| `GET /evals/dashboard` | One row per agent plus the most recent runs |
+
+`GET /pulls/:id/reviews` findings carry a nullish `eval_case_id` (the id of the case created from that
+finding, `null` when none); `reviewsForPull` always loads the links (`reviews/service.ts`, `reviews/helpers.ts`).
+
+Eval runs are **not** review runs. They never write `agent_runs`, `reviews`, `findings` or `pr_files`; the
+state lives only in Postgres (`eval_cases`, `eval_runs`, `eval_run_results`). The use case hands the stored run to an injected
+`background` function (`ContainerOverrides.evalBackground`, default a detached `task().catch`), not to
+`JobRunner` and not to `RunBus`. Cancel flags are in-memory, so one API instance per DB. On boot
+`app.ts` calls `evalRunsService.reapInterrupted()`, which marks every run left `running` as `interrupted`.
 
 ## Blast Radius (non-obvious)
 
@@ -249,6 +281,10 @@ hermetic:
   the app, migrates + seeds, and exercises routes end-to-end. They self-skip when
   Docker is absent.
 - `pnpm test` runs both.
+- `pnpm verify:l06` is the model-free gate of the Eval Pipeline (SPEC-05). It checks that the
+  spec exists, runs the scoring, metrics, frozen-snapshot and shared-contract parity tests and the
+  eval `*.it.test.ts` files (they skip without Docker), then typechecks. Details:
+  [`../TESTING.md`](../TESTING.md#running-locally).
 
 A DB-backed test (one that imports `test/helpers/pg.ts`) **must** use the
 `*.it.test.ts` suffix so the split stays correct. See [`../TESTING.md`](../TESTING.md).

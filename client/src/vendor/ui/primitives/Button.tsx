@@ -64,7 +64,13 @@ export function Button({
     ghost: { background: "var(--bg-hover)", color: "var(--text-primary)" },
     danger: { background: "var(--crit-bg)", borderColor: "var(--crit)" },
   };
-  const hover = h ? hoverMap[kind] : {};
+  /**
+   * `aria-disabled` buttons stay focusable (their reason must reach keyboard users) but must still
+   * look and hover like blocked ones; only `disabled`/`loading` set the native attribute.
+   */
+  const ariaDisabled = rest["aria-disabled"];
+  const blocked = disabled || loading || ariaDisabled === true || ariaDisabled === "true";
+  const hover = h && !blocked ? hoverMap[kind] : {};
   return (
     <button
       {...rest}
@@ -73,7 +79,7 @@ export function Button({
         ...base,
         ...kinds[kind],
         ...hover,
-        ...(disabled || loading ? { opacity: 0.6, cursor: "not-allowed" } : {}),
+        ...(blocked ? { opacity: 0.6, cursor: "not-allowed" } : {}),
         ...style,
       }}
       onMouseEnter={() => setH(true)}

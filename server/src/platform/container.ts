@@ -7,6 +7,7 @@ import type {
   Embedder,
   FeatureModelId,
   LLMProvider,
+  Finding,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -75,6 +76,26 @@ import type {
   BriefStore,
 } from '../modules/brief/ports.js';
 import { classifyFile } from '../modules/reviews/smart-diff/classify.js';
+import { DrizzleEvalCaseStore } from '../modules/eval/infrastructure/cases-repository.js';
+import { DrizzleEvalRunStore } from '../modules/eval/infrastructure/runs-repository.js';
+import { DrizzleEvalUnitOfWork } from '../modules/eval/infrastructure/unit-of-work.js';
+import { EvalRunsService } from '../modules/eval/application/runs-service.js';
+import {
+  EvalRunExecutor,
+  InMemoryEvalCancelRegistry,
+} from '../modules/eval/application/run-executor.js';
+import type {
+  Background as EvalBackground,
+  EvalAgentDirectory,
+  EvalCaseStore,
+  EvalDiffParser,
+  EvalFindingSource,
+  EvalRunStore,
+  EvalSkillSource,
+  EvalUnitOfWork,
+} from '../modules/eval/application/ports.js';
+import type { EvalCaseLinkReader } from '../modules/reviews/ports.js';
+import { parseUnifiedDiff } from '../adapters/git/diff-parser.js';
 import { SingleAttemptLlm, createSingleAttemptLlm } from '../adapters/llm/single-attempt.js';
 import { createPromptLog, type PromptLog } from './prompt-log.js';
 
@@ -103,6 +124,8 @@ export interface ContainerOverrides {
   skillFetcher?: TextFetcher;
   /** Community skill search on GitHub — tests inject a fake (no network). */
   communitySkills?: CommunitySkillSearch;
+  /** Runs an eval run's loop detached from the request; tests inject a collector they await. */
+  evalBackground?: EvalBackground;
 }
 
 export class Container {
@@ -159,6 +182,14 @@ export class Container {
   private _briefIntentSource?: BriefIntentSource;
   private _briefBlastSource?: BriefBlastSource;
   private _briefStore?: BriefStore;
+  private _evalCasesStore?: EvalCaseStore;
+  private _evalFindingSource?: EvalFindingSource;
+  private _evalAgentDirectory?: EvalAgentDirectory;
+  private _evalCaseLinks?: EvalCaseLinkReader;
+  private _evalRunsStore?: EvalRunStore;
+  private _evalUow?: EvalUnitOfWork;
+  private _evalSkillSource?: EvalSkillSource;
+  private _evalRunsService?: EvalRunsService;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -390,6 +421,160 @@ export class Container {
   get intentForReview(): IntentForReviewPort {
     const service = this.intentService;
     return (workspaceId, prId, ctx) => service.forReview(workspaceId, prId, ctx);
+  }
+
+  /** Eval cases persistence (workspace-scoped Drizzle store). */
+  get evalCasesStore(): EvalCaseStore {
+    return (this._evalCasesStore ??= new DrizzleEvalCaseStore(this.db));
+  }
+
+  /**
+   * What the eval module reads of a finding: the finding, its review's agent and decision, the PR
+   * meta and the patches of the PR's files, over the review repository. A finding whose pull
+   * request belongs to another workspace resolves to undefined (SPEC-05 AC-139).
+   * @returns The lazily built, cached finding source.
+   */
+  get evalFindingSource(): EvalFindingSource {
+    return (this._evalFindingSource ??= {
+      get: async (workspaceId, findingId) => {
+        const ctx = await this.reviewRepo.findingContext(findingId);
+        if (!ctx || ctx.pull.workspaceId !== workspaceId) return undefined;
+        const repo = await this.reviewRepo.getRepo(ctx.pull.repoId);
+        if (!repo) return undefined;
+        const files = await this.reviewRepo.getPrFiles(ctx.pull.id);
+        const f = ctx.finding;
+        return {
+          id: f.id,
+          agent_id: ctx.review.agentId,
+          decision: f.acceptedAt ? 'accepted' : f.dismissedAt ? 'dismissed' : null,
+          finding: {
+            file: f.file,
+            start_line: f.startLine,
+            end_line: f.endLine,
+            category: f.category as Finding['category'],
+            severity: f.severity as Finding['severity'],
+            title: f.title,
+            rationale: f.rationale,
+            suggestion: f.suggestion,
+          },
+          pr: {
+            number: ctx.pull.number,
+            repo_full_name: repo.fullName,
+            title: ctx.pull.title,
+            body: ctx.pull.body ?? '',
+            head_sha: ctx.pull.headSha,
+          },
+          files: files.map((p) => ({ path: p.path, patch: p.patch })),
+        };
+      },
+    });
+  }
+
+  /**
+   * What the eval module reads of agents, over the agents repository.
+   * @returns The lazily built, cached agent directory.
+   */
+  get evalAgentDirectory(): EvalAgentDirectory {
+    return (this._evalAgentDirectory ??= {
+      get: async (workspaceId, id) => {
+        const a = await this.agentsRepo.getById(workspaceId, id);
+        if (!a) return undefined;
+        return {
+          id: a.id,
+          name: a.name,
+          version: a.version,
+          provider: a.provider,
+          model: a.model,
+          strategy: a.strategy,
+          system_prompt: a.systemPrompt,
+        };
+      },
+      list: async (workspaceId) => {
+        const rows = await this.agentsRepo.list(workspaceId);
+        return rows.map((a) => ({ id: a.id, name: a.name, provider: a.provider, model: a.model }));
+      },
+    });
+  }
+
+  /** Diff parser for the eval module (wraps the git adapter's unified diff parser). */
+  get evalDiffParser(): EvalDiffParser {
+    return parseUnifiedDiff;
+  }
+
+  /**
+   * The reviews module's read port over eval case links (finding id to case id).
+   * @returns The lazily built, cached link reader.
+   */
+  get evalCaseLinks(): EvalCaseLinkReader {
+    return (this._evalCaseLinks ??= {
+      byFindingIds: (workspaceId, findingIds) => this.evalCasesStore.linksByFindingIds(workspaceId, findingIds),
+    });
+  }
+
+  /** Eval runs persistence (workspace-scoped Drizzle store). */
+  get evalRunsStore(): EvalRunStore {
+    return (this._evalRunsStore ??= new DrizzleEvalRunStore(this.db));
+  }
+
+  /** Transactions of the eval run executor and the verdict use case. */
+  get evalUow(): EvalUnitOfWork {
+    return (this._evalUow ??= new DrizzleEvalUnitOfWork(this.db));
+  }
+
+  /**
+   * What the eval module reads of an agent's skills: name, version and prompt block text, in
+   * link order, over the skills facade.
+   * @returns The lazily built, cached skill source.
+   */
+  get evalSkillSource(): EvalSkillSource {
+    return (this._evalSkillSource ??= {
+      forAgent: async (workspaceId, agentId) => {
+        const blocks = await this.skillsForAgent.forAgent(workspaceId, agentId);
+        return blocks.map((b) => ({ name: b.name, version: b.version, text: b.text }));
+      },
+    });
+  }
+
+  /**
+   * The single eval runs use case: it owns the in-memory cancel flags that the executor reads
+   * and the boot reaper shares. Runs execute through the detached `background` task, never
+   * through JobRunner (plan D3).
+   * @returns The lazily built, cached runs service.
+   */
+  get evalRunsService(): EvalRunsService {
+    if (this._evalRunsService) return this._evalRunsService;
+    const cancels = new InMemoryEvalCancelRegistry();
+    const now = () => new Date();
+    const llm = (provider: 'openai' | 'anthropic' | 'openrouter') => this.llm(provider);
+    const logFailure = (runId: string) => {
+      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'eval run failed unexpectedly', runId })}\n`);
+    };
+    const background: EvalBackground =
+      this.overrides.evalBackground ??
+      ((task) => {
+        void task().catch(() => undefined);
+      });
+    this._evalRunsService = new EvalRunsService({
+      cases: this.evalCasesStore,
+      runs: this.evalRunsStore,
+      uow: this.evalUow,
+      agents: this.evalAgentDirectory,
+      skills: this.evalSkillSource,
+      llm,
+      executor: new EvalRunExecutor({
+        runs: this.evalRunsStore,
+        uow: this.evalUow,
+        llm,
+        parseDiff: this.evalDiffParser,
+        cancels,
+        now,
+      }),
+      cancels,
+      now,
+      background,
+      logFailure,
+    });
+    return this._evalRunsService;
   }
 
   get codeIndex(): CodeIndex {

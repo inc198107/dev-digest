@@ -142,3 +142,20 @@ describe("RunHistory — findings by severity", () => {
     expect(screen.queryByRole("img", { name: /Critical/ })).not.toBeInTheDocument();
   });
 });
+
+describe("RunHistory — multi-agent link", () => {
+  it("SPEC-06 AC-129 a run of a multi-agent run links to its results page", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <RunHistory
+          runs={[run({ run_id: "r-a", multi_agent_run_id: "ma-7" }), run({ run_id: "r-b" })]}
+          onOpenTrace={() => {}}
+          repoId="repo1"
+        />
+      </NextIntlClientProvider>,
+    );
+    const links = screen.getAllByRole("link", { name: "Multi-agent run" });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/repos/repo1/multi-agent/ma-7");
+  });
+});

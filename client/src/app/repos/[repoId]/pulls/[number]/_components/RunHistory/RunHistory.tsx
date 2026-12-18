@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, FindingsPeek, formatUsd, type IconName } from "@devdigest/ui";
 import type { FindingRecord, RunSummary, PrCommit } from "@devdigest/shared";
@@ -91,6 +92,7 @@ export function RunHistory({
   onGoToReview,
   onDelete,
   findingsByRun = {},
+  repoId,
 }: {
   runs: RunSummary[];
   commits?: PrCommit[];
@@ -101,6 +103,8 @@ export function RunHistory({
   onDelete?: (runId: string) => void;
   /** Each run's findings (run id → findings, most severe first) for the severity icons + popover. */
   findingsByRun?: Record<string, FindingRecord[]>;
+  /** Repo id of the page; a run that belongs to a multi-agent run links to its results page (AC-129). */
+  repoId?: string;
 }) {
   const t = useTranslations("prReview");
   if (runs.length === 0 && commits.length === 0) return null;
@@ -185,6 +189,14 @@ export function RunHistory({
                   {r.provider}/{r.model}
                 </span>
               </div>
+              {repoId && r.multi_agent_run_id && (
+                <Link
+                  href={`/repos/${repoId}/multi-agent/${r.multi_agent_run_id}`}
+                  style={{ fontSize: 12, color: "var(--accent)" }}
+                >
+                  {t("timeline.multiAgentRun")}
+                </Link>
+              )}
               {r.status === "failed" && r.error && (
                 <div
                   style={{ fontSize: 12, color: "var(--crit)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}

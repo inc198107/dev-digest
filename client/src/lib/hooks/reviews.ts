@@ -122,19 +122,28 @@ export function useCreatePrComment(prId: string | null | undefined) {
 export interface RunReviewInput {
   prId: string;
   agentId?: string;
+  /** Several agents in one multi-agent run. */
+  agentIds?: string[];
   all?: boolean;
+  /** Id of the run this one retries (a failed or cancelled column). */
+  retryOf?: string;
 }
 
+/** Start a review; only the fields that were set go into the request body. */
 export function useRunReview() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
+    mutationFn: ({ prId, agentId, agentIds, all, retryOf }: RunReviewInput) =>
       api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
         ...(agentId ? { agentId } : {}),
+        ...(agentIds ? { agentIds } : {}),
         ...(all ? { all } : {}),
+        ...(retryOf ? { retryOf } : {}),
       }),
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: ["reviews", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
+      qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
     },
   });
 }
@@ -162,6 +171,7 @@ export function useFindingAction() {
       if (prId) {
         qc.invalidateQueries({ queryKey: ["reviews", prId] });
         qc.invalidateQueries({ queryKey: ["pr-smart-diff", prId] });
+        qc.invalidateQueries({ queryKey: ["multi-agent-run"] });
       }
     },
   });

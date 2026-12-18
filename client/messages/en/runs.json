@@ -5,16 +5,27 @@
   },
   "column": {
     "noFindings": "No findings.",
-    "findingsCount": "{count, plural, one {# finding} other {# findings}}"
+    "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+    "region": "{agent} column",
+    "duration": "{seconds}s",
+    "score": "Score {score}",
+    "location": "{file}:{line}"
   },
   "conflicts": {
     "title": "Where agents disagree",
     "onlyConflicts": "Show only conflicts",
     "empty": "No conflicts — the agents agree on every flagged location.",
-    "didNotFlag": "did not flag"
+    "didNotFlag": "did not flag",
+    "noResult": "no result",
+    "noFindings": "No findings from any agent.",
+    "location": "{file}:{start}–{end}",
+    "showRationale": "Show rationale",
+    "hideRationale": "Hide rationale"
   },
   "tabs": {
-    "noSummary": "No summary."
+    "noSummary": "No summary.",
+    "list": "Agents",
+    "durationCost": "{seconds}s · {cost}"
   },
   "trace": {
     "configuration": "Configuration",
@@ -117,29 +128,77 @@
     "warning": "Warning",
     "suggestion": "Suggestion"
   },
-  "page": {
-    "title": "Multi-Agent Review",
-    "subtitle": "this PR through every enabled agent in parallel",
-    "selectPr": "Select PR",
+  "deletedAgent": "Deleted agent",
+  "status": {
+    "queued": "Queued",
+    "running": "Running",
+    "done": "Done",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
+  },
+  "alsoFlagged": {
+    "label": "Also flagged by",
+    "chip": "Go to the group also flagged by {agent}"
+  },
+  "configure": {
+    "title": "Run a Multi-Agent Review",
+    "step1": "Pull request",
+    "step2": "Agents to run",
+    "prLabel": "Pull request",
+    "prPlaceholder": "Select a pull request…",
     "prItem": "#{number} · {title}",
-    "view": {
-      "columns": "columns",
-      "tabs": "tabs"
-    },
-    "runAll": "Run all agents",
+    "prNotInRepo": "PR #{number} is not in this repository",
+    "pickPrFirst": "Pick a pull request first",
+    "selectAll": "Select all",
+    "clearAll": "Clear all",
+    "estimate": "{seconds}s · {cost}",
+    "noEstimate": "no estimate yet",
+    "total": "≈ {seconds}s · {cost} · up to 4 in parallel",
+    "totalWithout": "+ {count} without estimate",
+    "runNone": "Select agents",
+    "runOne": "Run 1 agent",
+    "runMany": "Run multi-agent review ({count})",
     "running": "Running…",
-    "meta": "{count} agents · fan-out via p-queue · {duration}s total · {cost}",
+    "maxHint": "At most 8 agents per run",
     "noAgents": {
       "title": "Enable agents to run reviews",
-      "body": "Multi-agent review runs the PR through every enabled agent in parallel. You have no agents enabled yet.",
+      "body": "Multi-agent review runs a PR through the agents you pick, up to 4 in parallel. You have no agents enabled yet.",
       "cta": "Go to Agents"
     },
-    "noRun": {
-      "title": "No multi-agent run yet",
-      "bodyReady": "Run all enabled agents on this PR to see N columns + conflicts.",
-      "bodySelect": "Select a PR to begin.",
-      "cta": "Run all agents"
+    "noPulls": "No pull requests in this repository",
+    "openPulls": "Open Pull Requests",
+    "loadError": "Could not load pull requests or agents.",
+    "retry": "Retry"
+  },
+  "results": {
+    "title": "Multi-Agent Review",
+    "configureRun": "Configure run",
+    "subtitle": "{count, plural, one {# selected agent} other {# selected agents}} · up to 4 in parallel",
+    "view": {
+      "label": "View",
+      "columns": "Columns",
+      "tabs": "Tabs"
     },
-    "crumb": "Multi-Agent Review"
+    "meta": {
+      "agents": "{count, plural, one {# agent} other {# agents}}",
+      "wallClock": "{seconds}s",
+      "running": "running",
+      "tokens": "{tokens} tokens",
+      "unknown": "—"
+    },
+    "agentsHeading": "Agent results",
+    "loading": "Loading multi-agent run…",
+    "notFound": "Multi-agent run not found",
+    "toConfigure": "Configure a run",
+    "loadError": "Could not load the multi-agent run.",
+    "retry": "Retry",
+    "noRunsLeft": "This multi-agent run has no agent runs left",
+    "retryFailed": "Retry failed agents ({count})",
+    "retryOf": "Retry of",
+    "retryOfLink": "the original run",
+    "cancelAll": "Cancel all",
+    "cancelled": "{count, plural, one {Cancelled # agent run} other {Cancelled # agent runs}}",
+    "announce": "{agent}: {status}",
+    "announceDone": "{agent}: {status}, {count, plural, one {# finding} other {# findings}}"
   }
 }

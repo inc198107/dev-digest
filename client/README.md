@@ -27,7 +27,7 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)<br/>diff tab params: ?file=&line="]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · evals)<br/>evals tab params: ?tab=evals&case="]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context · evals · ci)<br/>evals tab params: ?tab=evals&case="]
   EVALS["/eval<br/>eval overview: one row per agent, recent runs"] --> AGENTEVAL["/eval/agents/:id<br/>trend · run history · run results · compare"]
   EVALS -.-> AGENT
   PR -.->|"Turn into eval case (FindingCard)"| AGENT
@@ -39,6 +39,7 @@ flowchart TD
   MACFG -->|"start with 2+ agents"| MARES
   PR -.->|"Run review dropdown: 2+ agents"| MARES
   PR -.->|"Configure run"| MACFG
+  CIRUNS["/ci-runs<br/>CI Runs: filters in the URL, runs table, run drawer"]
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
@@ -53,6 +54,8 @@ flowchart TD
   SETTINGS -->|"/settings · /providers"| API
   MACFG -->|"GET /agents · /agents/run-estimates · /repos/:id/pulls<br/>POST /pulls/:id/review {agentIds}"| API
   MARES -->|"GET /multi-agent-runs/:id (polls every 2 s while running)<br/>POST /multi-agent-runs/:id/cancel · POST /pulls/:id/review {agentIds, retryOf}<br/>POST /findings/:id/(accept|dismiss) · POST /findings/:id/eval-case"| API
+  CIRUNS -->|"GET /ci/runs · POST /ci/refresh"| API
+  AGENT -->|"CI tab + Export wizard: GET /agents/:id/ci · GET /ci/repo-check · POST /agents/:id/export-ci(/preview|/zip) · GET /ci/runs · POST /ci/refresh"| API
 ```
 
 The eval hooks are in `src/lib/hooks/eval.ts` (header lists every route). The Evals tab keeps the selected case
@@ -84,6 +87,32 @@ Both are in the showcase (`src/components/showcase`, `RunsShowcase.tsx`).
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
 `_components/<Name>/` folders, each with its own `*.test.tsx`.
+
+## Export to CI (non-obvious)
+
+All hooks are in `src/lib/hooks/ci.ts` (imported as `@/lib/hooks/ci`, not through the hooks barrel; the
+header lists the routes). There is no polling: CI data is re-read from GitHub once when a page or tab mounts
+(`useCiRefreshOnMount`), on the Refresh button and after an install. Server side and error reasons:
+`../server/README.md#export-to-ci-non-obvious`; spec: `../specs/export-to-ci.md`.
+
+- **CI Runs page** (`src/app/ci-runs`, nav item "CI Runs"). Filters live in the URL: `?agent=<uuid>&repo=owner/name&status=running|completed|failed|unverified&range=24h|7d|30d|all`
+  (an unknown value falls back to default; the range defaults to `7d`). The table pages with a cursor (50 per page) and
+  a row opens `CiRunDrawer`. A refresh problem per repository is listed above the table; a missing GitHub token
+  (422 `github_token_missing`) shows a link to Settings → API keys. Empty states differ for "no installations
+  yet" and "no runs yet" (`workspace_has_installations`, `workspace_has_runs`).
+- **CI tab** of the agent editor (`?tab=ci`, `AgentEditor/_components/CiTab`). Shows one `InstallationRow` per
+  repository (status, up to date or outdated, last run), the "Fail CI on" control (`never | critical | warning | any`, saved
+  with the agent through `useUpdateAgent`), the buttons that open the Export wizard (new export, or update of
+  the outdated repositories) and the agent's own run history (reuses `CiRunsTable` and `CiRunDrawer`). The
+  export is disabled with a visible reason when the agent is disabled or its provider is not OpenRouter.
+- **Export wizard** (`src/app/agents/[id]/_components/ExportWizard`). Four steps, state in `useExportWizard`:
+  Target (repository `owner/name`, checked with `GET /ci/repo-check`; blocked when another agent is installed
+  or the token cannot push), Preview (files; the workflow is editable, and the preview is regenerated 2 s after
+  the last edit; text over 20000 characters is never sent), Configure ("Post results as", triggers: `opened`
+  and `synchronize` are always on, `reopened` is optional; changing an option asks before it discards workflow
+  edits) and Install (open the pull request with `POST /agents/:id/export-ci`, or download the zip). A
+  violation reported by the preview blocks the install and is shown with its rule and line.
+- Strings: `messages/en/ci.json`. Tests sit next to each component; `src/vendor/ui/ExportWizardSteps.tsx` holds the wizard step bar.
 
 ## Testing
 

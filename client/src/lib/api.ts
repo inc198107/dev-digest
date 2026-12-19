@@ -72,3 +72,49 @@ export const api = {
     apiFetch<T>(path, { method: "PATCH", body: body ? JSON.stringify(body) : undefined }),
   del: <T>(path: string) => apiFetch<T>(path, { method: "DELETE" }),
 };
+
+/**
+ * Fetches a binary response (e.g. a zip) through the same error normalisation as `apiFetch`.
+ * @param path API path starting with `/`.
+ * @param init Optional fetch init; a JSON content-type is set only when a body is sent.
+ * @returns The response body as a Blob.
+ * @throws ApiError on network failure or a non-2xx status (envelope parsed like `apiFetch`).
+ */
+export async function apiFetchBlob(path: string, init?: RequestInit): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: {
+        ...(init?.body != null ? { "content-type": "application/json" } : {}),
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (e) {
+    throw new ApiError(
+      `Cannot reach the DevDigest engine at ${API_BASE}. Is the API running?`,
+      0,
+      "network_error",
+      e
+    );
+  }
+
+  if (!res.ok) {
+    let code: string | undefined;
+    let message = `${res.status} ${res.statusText}`;
+    let details: unknown;
+    try {
+      const body = await res.json();
+      if (body?.error) {
+        code = body.error.code;
+        message = body.error.message ?? message;
+        details = body.error.details;
+      }
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(message, res.status, code, details);
+  }
+
+  return await res.blob();
+}

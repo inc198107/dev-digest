@@ -1,12 +1,15 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import type { LLMProvider, GitHubReviewPayload, CiResultArtifact } from '@devdigest/shared';
+import type { LLMProvider, GitHubReviewPayload } from '@devdigest/shared';
+import { CiResultArtifact } from '@devdigest/shared';
 import { reviewPullRequest, toReviewPayload, gateTriggered, countBlockers } from '@devdigest/reviewer-core';
 import { loadManifest } from './manifest.js';
 import { loadSkillBodies } from './skills.js';
-import { resolvePrContext, type CiEnv } from './context.js';
+import { resolvePrContext, readEventPayload, type CiEnv } from './context.js';
+import { resolveProvenance } from './provenance.js';
+import { createRedactor, redactDeep } from './redact.js';
 import { parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
 import { fetchPrDiff, postGithubReview, postPrComment, type FetchLike } from './github.js';
-import { buildResultArtifact, PLACEHOLDER_PROVENANCE, type ArtifactProvenance } from './artifact.js';
+import { buildResultArtifact, type ArtifactProvenance } from './artifact.js';
 import { RunnerError } from './errors.js';
 
 /**
@@ -44,7 +47,10 @@ export interface RunCiDeps {
   postAs: PostAs;
   /** Absolute path to write the `CiResultArtifact` JSON to. */
   resultPath: string;
-  /** Provenance for the artifact; defaults to a placeholder until the CI env/event is read. */
+  /**
+   * Test-only override for the artifact provenance. Production leaves it unset and the
+   * runner resolves the real values from the CI env and event payload (AC-69).
+   */
   provenance?: ArtifactProvenance;
   fetchImpl?: FetchLike;
   readFile?: typeof readFileSync;
@@ -89,14 +95,21 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
   const now = deps.now ?? Date.now;
   const fetchImpl = deps.fetchImpl ?? fetch;
   const fetchDiffImpl = deps.fetchDiff ?? fetchPrDiff;
+  const redact = createRedactor([deps.env.OPENROUTER_API_KEY, deps.env.GITHUB_TOKEN]);
 
   try {
+    // 0. Provenance first (AC-69/70): a missing or malformed CI variable aborts the run
+    //    before the manifest, the diff, the LLM, any file write or any post. The event
+    //    payload is read once and shared with the PR context below.
+    const event = readEventPayload(deps.env.GITHUB_EVENT_PATH, readFile);
+    const provenance = deps.provenance ?? resolveProvenance(deps.env, event);
+
     // 1. Load + validate the manifest BEFORE it is used for anything (AC-20).
     const manifest = loadManifest(deps.devdigestDir, { readFile, readDir });
     const skills = loadSkillBodies(deps.devdigestDir, manifest.skills, readFile);
 
     // 2. Resolve CI context (PR number/title/body/repo) from env + event payload.
-    const ctx = resolvePrContext(deps.env, readFile);
+    const ctx = resolvePrContext(deps.env, readFile, event);
 
     const githubToken = deps.env.GITHUB_TOKEN;
     if (deps.postAs !== 'none' && !githubToken) {
@@ -131,24 +144,36 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
 
     // 5. Deterministic verdict/gate from GROUNDED findings + `ci_fail_on`
     //    (AC-23) — never `outcome.review.verdict`.
-    const payload = toReviewPayload(outcome.review, {
+    const rawPayload = toReviewPayload(outcome.review, {
       failOn: manifest.ci_fail_on,
       diff,
       title: manifest.name,
     });
+    const payload: GitHubReviewPayload = {
+      ...rawPayload,
+      body: redact(rawPayload.body),
+      ...(rawPayload.comments
+        ? { comments: rawPayload.comments.map((c) => ({ ...c, body: redact(c.body) })) }
+        : {}),
+    };
     const blockers = countBlockers(outcome.review.findings, manifest.ci_fail_on);
     const triggered = gateTriggered(outcome.review.findings, manifest.ci_fail_on);
 
     // 6. Build + write the artifact before posting, so a GitHub-side posting
     //    failure never loses the already-computed, already-grounded result.
-    const artifact = buildResultArtifact({
+    const built = buildResultArtifact({
       findings: outcome.review.findings,
       costUsd: outcome.costUsd,
       durationMs,
       agent: manifest.name,
       prNumber: ctx.prNumber,
       repo: `${ctx.owner}/${ctx.repo}`,
-      provenance: deps.provenance ?? PLACEHOLDER_PROVENANCE,
+      provenance,
+      /**
+       * The artifact verdict is the deterministic review event actually posted
+       * (APPROVE when nothing blocks, even though an APPROVE is posted as COMMENT),
+       * never the model's own verdict (AC-71).
+       */
       verdict: payload.event,
       blockers,
       gateTriggered: triggered,
@@ -162,6 +187,9 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       score: outcome.review.score,
       grounding: outcome.grounding,
     });
+    const checked = CiResultArtifact.safeParse(redactDeep(built, redact));
+    if (!checked.success) throw new RunnerError('Internal error: redacted result artifact failed validation');
+    const artifact = checked.data;
     writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
 
     // 7. Post per `post_as` (AC-24).
@@ -184,6 +212,6 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
     // Hard-fail (Q5): non-zero exit, nothing posted, no artifact, no synthetic
     // review skeleton — regardless of which stage above threw.
     const message = err instanceof Error ? err.message : String(err);
-    return { exitCode: 1, artifact: null, posted: null, error: message };
+    return { exitCode: 1, artifact: null, posted: null, error: redact(message) };
   }
 }

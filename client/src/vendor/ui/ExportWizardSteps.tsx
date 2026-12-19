@@ -5,10 +5,15 @@ import { Icon } from "./icons";
 
 export function ExportWizardSteps({ step, labels }: { step: number; labels: string[] }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 0, padding: "0 5px" }}>
+    <ol
+      style={{ display: "flex", alignItems: "center", gap: 0, padding: "0 5px", margin: 0, listStyle: "none" }}
+    >
       {labels.map((l, i) => (
         <React.Fragment key={i}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <li
+            aria-current={i === step ? "step" : undefined}
+            style={{ display: "flex", alignItems: "center", gap: 10 }}
+          >
             <div
               style={{
                 width: 24,
@@ -36,9 +41,10 @@ export function ExportWizardSteps({ step, labels }: { step: number; labels: stri
             >
               {l}
             </span>
-          </div>
+          </li>
           {i < labels.length - 1 && (
-            <div
+            <li
+              aria-hidden="true"
               style={{
                 flex: 1,
                 height: 1,
@@ -50,6 +56,6 @@ export function ExportWizardSteps({ step, labels }: { step: number; labels: stri
           )}
         </React.Fragment>
       ))}
-    </div>
+    </ol>
   );
 }

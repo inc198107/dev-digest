@@ -17,17 +17,6 @@ export interface ArtifactProvenance {
   runAttempt: number;
 }
 
-/**
- * Stand-in provenance used until the runner reads the real values from the CI
- * environment and the event payload (separate work); it still validates as v2.
- */
-export const PLACEHOLDER_PROVENANCE: ArtifactProvenance = {
-  repoId: 1,
-  headSha: '0'.repeat(40),
-  runId: 1,
-  runAttempt: 1,
-};
-
 export interface BuildResultArtifactInput {
   findings: Finding[];
   costUsd: number | null;

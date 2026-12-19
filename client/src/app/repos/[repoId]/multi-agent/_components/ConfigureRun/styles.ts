@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 /** Co-located styles of the Configure run page. */
 export const s = {
-  page: { display: "flex", flexDirection: "column", gap: 20, maxWidth: 860, padding: "4px 0 40px" } satisfies CSSProperties,
+  page: { display: "flex", flexDirection: "column", gap: 20, maxWidth: 860, margin: "0 auto", padding: "24px 32px 44px" } satisfies CSSProperties,
   title: { margin: 0, fontSize: 22, fontWeight: 700, color: "var(--text-primary)" } satisfies CSSProperties,
   step: {
     display: "flex",

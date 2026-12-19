@@ -52,6 +52,7 @@ import { ContextDocRow, DocTypeBadge } from "@/components/project-context";
 import { ProjectContextShowcase } from "./ProjectContextShowcase";
 import { BriefShowcase } from "./BriefShowcase";
 import { EvalShowcase } from "./EvalShowcase";
+import { RunsShowcase } from "./RunsShowcase";
 import contextMessages from "../../../messages/en/context.json";
 import { s } from "./styles";
 import { SEVERITIES, CATEGORIES, MODEL_OPTIONS, PEEK_FINDINGS } from "./constants";
@@ -330,6 +331,10 @@ export function Gallery() {
 
       <Group title="Eval pipeline">
         <EvalShowcase />
+      </Group>
+
+      <Group title="Multi-agent runs">
+        <RunsShowcase />
       </Group>
 
       {drawer && (

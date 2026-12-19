@@ -8,6 +8,8 @@ import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './reposit
 import { REVIEW_STRATEGY } from './constants.js';
 import { taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
+import { MAX_PARALLEL_AGENTS } from './domain/run-request.js';
+import { ReviewRunQueue, runWithLimit } from './application/run-queue.js';
 import type { SkillBlock } from '../skills/types.js';
 import type { RunProjectContext } from '../project-context/types.js';
 
@@ -46,22 +48,109 @@ export type RunOutcome = {
  * review. Per-agent failures are isolated.
  */
 export class ReviewRunExecutor {
+  private readonly queue: ReviewRunQueue;
+
+  /**
+   * @param container Composition root; only its ports are used.
+   * @param repo The review repository.
+   * @param agents The agents repository.
+   * @param queue The process-wide run queue; defaults to `container.reviewRunQueue`, then to a
+   *   private one (a hermetic test container may not have the getter).
+   */
   constructor(
     private container: Container,
     private repo: ReviewRepository,
     private agents: Container['agentsRepo'],
-  ) {}
+    queue?: ReviewRunQueue,
+  ) {
+    this.queue = queue ?? container.reviewRunQueue ?? new ReviewRunQueue();
+  }
+
+  /**
+   * Whether a run was cancelled: the bus flag, or the queue's own flag that survives
+   * `RunBus.complete` (SPEC-06 D5).
+   * @param runId The run to check.
+   * @returns True when the run must stop or must not start.
+   */
+  private isCancelled(runId: string): boolean {
+    return this.container.runBus.isCancelled(runId) || this.queue.isCancelled(runId);
+  }
 
   /**
    * Background execution of the queued agent runs (NOT awaited by the route).
-   * Loads the diff + intent once, then map-reduces each agent, streaming events
-   * over the runBus and persisting each review. Per-agent failures are isolated.
+   * Loads the diff + intent once, then runs the agents through a pool of at most
+   * `MAX_PARALLEL_AGENTS` in request order (SPEC-06 AC-18, AC-19), streaming events over the
+   * runBus and persisting each review. Per-agent failures are isolated.
+   * @param opts.multiAgentRunId The parent multi-agent run; its `completed_at` is stamped once
+   *   the last run of it is terminal (AC-27).
    */
   async executeRuns(
     workspaceId: string,
     pull: PullRow,
     repo: typeof schema.repos.$inferSelect,
     jobs: { agent: AgentRow; runId: string }[],
+    logger?: Logger,
+    opts: { multiAgentRunId?: string | null } = {},
+  ): Promise<void> {
+    const multiAgentRunId = opts.multiAgentRunId ?? null;
+    this.queue.enqueue(jobs.map((j) => j.runId));
+    try {
+      await this.executeQueued(workspaceId, pull, repo, jobs, multiAgentRunId, logger);
+    } finally {
+      for (const { runId } of jobs) this.queue.settle(runId);
+    }
+  }
+
+  /**
+   * Stamps the multi-agent run's `completed_at` when none of its runs is still running (AC-27).
+   * Never throws.
+   * @param workspaceId Tenant scope.
+   * @param multiAgentRunId The parent run, or null for a single-agent request.
+   */
+  private async completeParent(workspaceId: string, multiAgentRunId: string | null): Promise<void> {
+    if (!multiAgentRunId) return;
+    await this.repo.completeMultiAgentRunIfDone(workspaceId, multiAgentRunId).catch(() => undefined);
+  }
+
+  /**
+   * Persists the end of a run that was cancelled while it still waited for a slot: the model is
+   * never called (AC-23). The trace keeps the run's log, the status stays `cancelled`.
+   * @param pull The pull request under review.
+   * @param agent The agent of the run.
+   * @param runId The cancelled run.
+   * @param parentLog The fanned-out batch logger.
+   */
+  private async finishCancelledBeforeStart(
+    pull: PullRow,
+    agent: AgentRow,
+    runId: string,
+    parentLog: RunLogger,
+  ): Promise<void> {
+    parentLog.forRun(runId, { agent: agent.name }).info('Cancelled before start');
+    await this.repo
+      .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed'))
+      .catch(() => undefined);
+    await this.repo
+      .completeAgentRun(runId, {
+        status: 'cancelled',
+        durationMs: 0,
+        tokensIn: 0,
+        tokensOut: 0,
+        findingsCount: 0,
+        grounding: '0/0 passed',
+        error: 'Cancelled by user',
+      })
+      .catch(() => undefined);
+    this.container.runBus.complete(runId);
+  }
+
+  /** The body of {@link executeRuns}: the runs are already registered with the queue. */
+  private async executeQueued(
+    workspaceId: string,
+    pull: PullRow,
+    repo: typeof schema.repos.$inferSelect,
+    jobs: { agent: AgentRow; runId: string }[],
+    multiAgentRunId: string | null,
     logger?: Logger,
   ): Promise<void> {
     // ONE logger fanned out over every queued run: shared pre-work (diff +
@@ -99,6 +188,7 @@ export class ReviewRunExecutor {
           .catch(() => undefined);
         this.container.runBus.complete(runId);
       }
+      await this.completeParent(workspaceId, multiAgentRunId);
     };
 
     let diff: UnifiedDiff;
@@ -125,44 +215,56 @@ export class ReviewRunExecutor {
      */
     const intent = await this.resolveIntent(workspaceId, pull, correlationId, runLog, logger);
 
-    for (const { agent, runId } of jobs) {
+    await runWithLimit(jobs, MAX_PARALLEL_AGENTS, async ({ agent, runId }) => {
       const agentStart = Date.now();
-      logger?.info(
-        { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
-        `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
-      );
       try {
-        const outcome = await this.runOneAgent(
-          workspaceId,
-          pull,
-          repo,
-          diff,
-          agent,
-          runId,
-          runLog,
-          intent?.intent,
-          correlationId,
-        );
+        if (this.isCancelled(runId)) {
+          await this.finishCancelledBeforeStart(pull, agent, runId, runLog);
+          return;
+        }
+        this.queue.start(runId);
         logger?.info(
-          {
+          { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
+          `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
+        );
+        try {
+          const outcome = await this.runOneAgent(
+            workspaceId,
+            pull,
+            repo,
+            diff,
+            agent,
             runId,
-            agent: agent.name,
-            findings: outcome.findings.length,
-            grounding: outcome.grounding,
-            durationMs: Date.now() - agentStart,
-          },
-          `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
-        );
-      } catch (err) {
-        // runOneAgent already persisted the failure/cancel (status + error +
-        // trace) and completed the bus; here we only log at the run level.
-        const cancelled = err instanceof RunCancelledError;
-        logger?.[cancelled ? 'info' : 'error'](
-          { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
-          `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
-        );
+            runLog,
+            intent?.intent,
+            correlationId,
+          );
+          logger?.info(
+            {
+              runId,
+              agent: agent.name,
+              findings: outcome.findings.length,
+              grounding: outcome.grounding,
+              durationMs: Date.now() - agentStart,
+            },
+            `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
+          );
+        } catch (err) {
+          /**
+           * runOneAgent already persisted the failure/cancel (status + error + trace) and
+           * completed the bus; here we only log at the run level.
+           */
+          const cancelled = err instanceof RunCancelledError;
+          logger?.[cancelled ? 'info' : 'error'](
+            { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
+            `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
+          );
+        }
+      } finally {
+        this.queue.settle(runId);
+        await this.completeParent(workspaceId, multiAgentRunId);
       }
-    }
+    });
   }
 
   /**
@@ -302,9 +404,14 @@ export class ReviewRunExecutor {
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
         checkCancelled: () => {
-          if (this.container.runBus.isCancelled(runId)) throw new RunCancelledError();
+          if (this.isCancelled(runId)) throw new RunCancelledError();
         },
       });
+      /**
+       * A cancel that arrives while the model call is in flight is only seen here: nothing of
+       * this run is saved, the spent tokens are lost (SPEC-06 D5).
+       */
+      if (this.isCancelled(runId)) throw new RunCancelledError();
       const { tokensIn, tokensOut, costUsd, grounding } = outcome;
 
       /** Prompt composition: metadata only (names, sizes, estimates); never prompt text. */

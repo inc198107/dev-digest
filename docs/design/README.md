@@ -79,10 +79,10 @@ Statuses are a snapshot of 2026-12-05 (`main` at 9391392): re-check the client b
 | skills-lab | skill-community | Community search drawer | ScreenSkillsLab searchOpen | screen_skills.jsx | `client/src/app/skills/_components/AddSkill/_components/CommunitySearchDrawer/` | implemented |
 | skills-lab | eval-dashboard | Eval Dashboard | ScreenEval | screen_skills.jsx (ScreenEval) | `client/src/app/eval/` (`EvalOverview/`), `client/src/app/eval/agents/[id]/`; deviations: no "30 days" filter, alert banner or "Run all agents"; "Traces passed" reads "Cases passed"; history rows add config hash, dataset version, invalid citations, near-misses and errors | implemented |
 | skills-lab | eval-compare | Eval Dashboard compare runs | ScreenEval compareOpen | screen_skills.jsx (RunCompare) | `client/src/app/eval/agents/[id]/_components/CompareModal/`; deviation: also diffs model, strategy and skills, not only the system prompt | implemented |
-| multiagent | ma-config | Multi-Agent configure run | ScreenMultiAgent phase=config prNum=482 | screen_multiagent.jsx | none | not implemented |
-| multiagent | ma-config-empty | Multi-Agent no PR chosen | ScreenMultiAgent prNum=null | screen_multiagent.jsx | none | not implemented |
-| multiagent | ma-cols | Columns (results) | ScreenMultiAgent view=columns | screen_multiagent.jsx (screen_personas.jsx older variant) | none | not implemented |
-| multiagent | ma-tabs | Tabs + detail (results) | ScreenMultiAgent view=tabs | screen_multiagent.jsx | none | not implemented |
+| multiagent | ma-config | Multi-Agent configure run | ScreenMultiAgent phase=config prNum=482 | screen_multiagent.jsx | `/repos/[repoId]/multi-agent`, `multi-agent/_components/ConfigureRun/` (SPEC-06) | implemented |
+| multiagent | ma-config-empty | Multi-Agent no PR chosen | ScreenMultiAgent prNum=null | screen_multiagent.jsx | `ConfigureRun/` (hint "Pick a pull request first" until a PR is chosen) | implemented |
+| multiagent | ma-cols | Columns (results) | ScreenMultiAgent view=columns | screen_multiagent.jsx (screen_personas.jsx older variant) | `/repos/[repoId]/multi-agent/[runId]`, `[runId]/_components/ColumnsView/`, `AgentDisagreements/` (SPEC-06) | implemented |
+| multiagent | ma-tabs | Tabs + detail (results) | ScreenMultiAgent view=tabs | screen_multiagent.jsx | `[runId]/_components/TabsView/`, selected by `?view=tabs` (SPEC-06) | implemented |
 | ci | agent-perf | Agent Performance (N11) | ScreenAgentPerf | screen_agentperf.jsx | none | not implemented |
 | ci | export | Export to CI Wizard (N12) | ScreenExport | screen_export.jsx | none | not implemented |
 | ci | ci-runs | CI Runs (N13) | ScreenCIRuns | screen_cizruns.jsx | none | not implemented |
@@ -97,12 +97,16 @@ Statuses are a snapshot of 2026-12-05 (`main` at 9391392): re-check the client b
 | empties | e-tour | Onboarding Tour empty | ScreenTour empty | screen_tour_context.jsx | none | not implemented |
 | empties | e-context | Project Context empty | ScreenContext empty | screen_tour_context.jsx | none | not implemented |
 | empties | e-conv | Conventions empty | ScreenConventions empty | screen_conv_conf.jsx | `ConventionsView.tsx` uses `EmptyState` | unverified |
-| empties | e-ma | Multi-Agent no agents | ScreenMultiAgent agentCount=0 | screen_multiagent.jsx | none | not implemented |
+| empties | e-ma | Multi-Agent no agents | ScreenMultiAgent agentCount=0 | screen_multiagent.jsx | `ConfigureRun/` `EmptyState` (`configure.noAgents`, CTA to `/agents`) | implemented |
 | firstrun | onboarding | Onboarding First run | ScreenOnboarding | screen_onboarding.jsx | `/onboarding`, `onboarding/_components/AddRepoView/` | partial (wizard stepper/steps unverified) |
 | firstrun | blast-tree | Blast radius Tree | StudyFrame > BlastRadius view=tree | blast.jsx | PR route, `BlastRadiusCard/_components/SymbolTree/`, `SummaryBar/` | implemented |
 | firstrun | blast-graph | Blast radius Graph drill-in | StudyFrame > BlastRadius view=graph | blast.jsx | `BlastRadiusCard/_components/BlastGraph/`, `ViewToggle/` | implemented |
 
-Status counts: 14 implemented, 5 partial, 28 not implemented, 3 unverified (50 total).
+Status counts: 29 implemented, 4 partial, 14 not implemented, 3 unverified (50 total).
+
+The PR-page `RunReviewDropdown` (`components2.jsx`) has no artboard of its own. The client implements it in
+`pulls/[number]/_components/RunReviewDropdown/` with a multi-agent selection (SPEC-06): agent rows with
+estimates, a launch button for the selection and a "Configure run" item that opens `/repos/[repoId]/multi-agent?pr=<number>`.
 
 ## 4. File index
 

@@ -20,8 +20,9 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
-import { reviewToDto } from './helpers.js';
+import { attributionFor, reviewToDto, type RunAttribution } from './helpers.js';
 import * as pullRepo from './repository/pull.repo.js';
+import * as startRepo from './repository/start.repo.js';
 import * as skillUsageRepo from './repository/skill-usage.repo.js';
 import type { SkillFindingCategoryRow, SkillRunUsageResult } from './repository/skill-usage.repo.js';
 
@@ -95,11 +96,31 @@ export class ReviewRepository {
     const base = await runRepo.getRunDetailBase(this.db, workspaceId, runId);
     if (!base) return null;
     const found = await reviewRepo.getReviewForRun(this.db, workspaceId, runId);
-    const dto = found ? reviewToDto(found.review, found.findings, base.agent_name, base.cost_usd) : null;
+    const run = found ? (await runRepo.attributionByRunIds(this.db, workspaceId, [runId])).get(runId) : undefined;
+    const dto = found
+      ? reviewToDto(
+          found.review,
+          found.findings,
+          base.agent_name,
+          base.cost_usd,
+          undefined,
+          attributionFor(found.review, run, base.agent_name),
+        )
+      : null;
     const review: RunDetail['review'] = dto
       ? { ...dto, verdict: ReviewRecord.shape.verdict.catch(null).parse(dto.verdict) }
       : null;
     return { ...base, review };
+  }
+
+  /**
+   * Attribution (agent, source, multi-agent run) per run id, workspace-scoped.
+   * @param workspaceId Tenant scope.
+   * @param runIds Runs to look up.
+   * @returns run id → {@link RunAttribution}; unknown ids are absent.
+   */
+  attributionByRunIds(workspaceId: string, runIds: string[]): Promise<Map<string, RunAttribution>> {
+    return runRepo.attributionByRunIds(this.db, workspaceId, runIds);
   }
 
   /** USD cost per run id (workspace-scoped) — joins reviews to their run's cost. */
@@ -112,9 +133,18 @@ export class ReviewRepository {
     return runRepo.deleteAgentRun(this.db, workspaceId, runId);
   }
 
-  /** Mark a still-running run as cancelled (no-op if it already finished). */
-  cancelRunIfRunning(runId: string): Promise<boolean> {
-    return runRepo.cancelRunIfRunning(this.db, runId);
+  /**
+   * @param workspaceId Tenant scope.
+   * @param runId `agent_runs.id`.
+   * @returns True when the run exists in the workspace.
+   */
+  runExistsInWorkspace(workspaceId: string, runId: string): Promise<boolean> {
+    return runRepo.runExistsInWorkspace(this.db, workspaceId, runId);
+  }
+
+  /** Mark a still-running run of the workspace as cancelled (no-op if it already finished). */
+  cancelRunIfRunning(workspaceId: string, runId: string): Promise<boolean> {
+    return runRepo.cancelRunIfRunning(this.db, workspaceId, runId);
   }
 
   /** On boot: any run still 'running' is orphaned (its process died / restarted),
@@ -182,8 +212,36 @@ export class ReviewRepository {
       /** USD cost of the run; null when unknown and on failed/cancelled runs. */
       costUsd?: number | null;
     },
-  ): Promise<void> {
+  ): Promise<boolean> {
     return runRepo.completeAgentRun(this.db, runId, values);
+  }
+
+  /**
+   * @param workspaceId Tenant scope.
+   * @param id `multi_agent_runs.id`.
+   * @returns The run's id and PR, or undefined when it is absent in the workspace.
+   */
+  findMultiAgentRunRef(workspaceId: string, id: string): Promise<{ id: string; prId: string } | undefined> {
+    return startRepo.findMultiAgentRunRef(this.db, workspaceId, id);
+  }
+
+  /**
+   * @param workspaceId Tenant scope.
+   * @param runId `agent_runs.id`.
+   * @returns The run's `multi_agent_run_id`, or null.
+   */
+  multiAgentRunIdOf(workspaceId: string, runId: string): Promise<string | null> {
+    return startRepo.multiAgentRunIdOf(this.db, workspaceId, runId);
+  }
+
+  /**
+   * Stamps `multi_agent_runs.completed_at` once no run of it is still `running`.
+   * @param workspaceId Tenant scope.
+   * @param id `multi_agent_runs.id`.
+   * @returns True when this call stamped it.
+   */
+  completeMultiAgentRunIfDone(workspaceId: string, id: string): Promise<boolean> {
+    return startRepo.completeMultiAgentRunIfDone(this.db, workspaceId, id);
   }
 
   /** Record the head SHA a review ran against (PR-list freshness derivation). */

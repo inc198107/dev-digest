@@ -1,0 +1,42 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  list: { display: "flex", gap: 4, borderBottom: "1px solid var(--border)", overflowX: "auto", position: "relative" },
+  tab: (selected: boolean): CSSProperties => ({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "8px 12px",
+    background: "none",
+    border: "none",
+    borderBottom: `2px solid ${selected ? "var(--accent)" : "transparent"}`,
+    color: selected ? "var(--text-primary)" : "var(--text-secondary)",
+    cursor: "pointer",
+    fontSize: 13,
+    whiteSpace: "nowrap",
+  }),
+  tabMeta: { fontSize: 12, color: "var(--text-secondary)" },
+  panel: { display: "flex", flexDirection: "column", gap: 12, paddingTop: 12 },
+  summary: {
+    display: "flex",
+    gap: 12,
+    alignItems: "flex-start",
+    padding: 12,
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    background: "var(--bg-surface)",
+  },
+  summaryMain: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 },
+  summaryText: { fontSize: 13, color: "var(--text-secondary)", overflowWrap: "anywhere" },
+  meta: { display: "flex", alignItems: "center", gap: 12, fontSize: 12, color: "var(--text-secondary)" },
+  link: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    color: "var(--accent)",
+    cursor: "pointer",
+    fontSize: 12,
+  },
+  note: { fontSize: 13, color: "var(--text-secondary)", overflowWrap: "anywhere" },
+  findings: { display: "flex", flexDirection: "column", gap: 8 },
+} satisfies Record<string, CSSProperties | ((...a: never[]) => CSSProperties)>;

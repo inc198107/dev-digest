@@ -12,6 +12,8 @@ import type { UseMutationResult } from "@tanstack/react-query";
 
 interface FindingsTabProps {
   prId: string | null;
+  /** Repo id of the page; builds the "Multi-agent run" links of the timeline. */
+  repoId?: string;
   liveRunIds: string[];
   reviewRunning: boolean;
   lethalTrifecta: FindingRecord[];
@@ -29,6 +31,7 @@ interface FindingsTabProps {
 
 export function FindingsTab({
   prId,
+  repoId,
   liveRunIds,
   reviewRunning,
   lethalTrifecta,
@@ -139,6 +142,7 @@ export function FindingsTab({
             onGoToReview={handleGoToReview}
             onDelete={handleDelete}
             findingsByRun={runFindings}
+            repoId={repoId}
           />
         </div>
       )}

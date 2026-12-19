@@ -1,0 +1,1 @@
+export { TakeCell } from "./TakeCell";

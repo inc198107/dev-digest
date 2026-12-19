@@ -1,0 +1,22 @@
+{
+  "name": "Multi-Agent Review configure page lists the seeded agents and offers the run button",
+  "description": "From the PR list follow the sidebar 'Multi-Agent Review' link to the Configure run page, check the 'Pick a pull request first' hint, choose the seeded PR #482 in the 'Pull request' selector and confirm the four built-in agent cards (General, Security, Performance, Test Quality Reviewer) appear with the 'Run multi-agent review (4)' button. The button is only hovered, never clicked, so no review starts, no model is called and no LLM key is needed. Only role/text/url locators, no chat. Read-only seeded data. Assumes a freshly-seeded DB where acme/payments-api (PR #482) is the first repo; run locally via the hermetic stack (see e2e/README.md).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "PR list data settles" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Multi-Agent Review"], "label": "open Multi-Agent Review from the sidebar" },
+    { "cmd": ["wait", "--url", "/multi-agent"], "label": "navigate to the Configure run route" },
+    { "cmd": ["wait", "--text", "Run a Multi-Agent Review"], "label": "Configure run page title is visible" },
+    { "cmd": ["wait", "--text", "Pick a pull request first"], "label": "agents step asks to pick a pull request first" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "pull requests and agents data settle" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Pull request"], "label": "open the Pull request selector" },
+    { "cmd": ["wait", "--text", "#482 · Add rate limiting to public API endpoints"], "label": "seeded PR #482 option is listed" },
+    { "cmd": ["find", "role", "button", "click", "--name", "#482 · Add rate limiting to public API endpoints"], "label": "select PR #482" },
+    { "cmd": ["wait", "--text", "General Reviewer"], "label": "General Reviewer card is visible" },
+    { "cmd": ["wait", "--text", "Security Reviewer"], "label": "Security Reviewer card is visible" },
+    { "cmd": ["wait", "--text", "Performance Reviewer"], "label": "Performance Reviewer card is visible" },
+    { "cmd": ["wait", "--text", "Test Quality Reviewer"], "label": "Test Quality Reviewer card is visible" },
+    { "cmd": ["find", "role", "button", "hover", "--name", "Run multi-agent review (4)"], "label": "run button shows 4 agents (hover only, never clicked)" }
+  ]
+}

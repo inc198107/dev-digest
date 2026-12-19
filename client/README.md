@@ -34,6 +34,11 @@ flowchart TD
   SKILLS["/skills<br/>opens the first skill · empty state<br/>create · import file/URL · community search"] -->|"redirect"| SKILL["/skills/:id<br/>skill list + editor (preview · config · stats · versions + diff)"]
   CONV["/repos/:repoId/conventions<br/>scan · accept · reword · reject<br/>create skill from accepted"] -->|"POST /skills (extracted)"| SKILL
   CTX["/repos/:repoId/context<br/>document list · search · preview · rescan"]
+  MACFG["/repos/:repoId/multi-agent<br/>Configure run: PR + agents<br/>params: ?pr=&agents="]
+  MARES["/repos/:repoId/multi-agent/:runId<br/>results: Columns · Tabs<br/>param: ?view=tabs"]
+  MACFG -->|"start with 2+ agents"| MARES
+  PR -.->|"Run review dropdown: 2+ agents"| MARES
+  PR -.->|"Configure run"| MACFG
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
@@ -46,14 +51,35 @@ flowchart TD
   CONV -->|"/repos/:id/conventions(/extract|/accepted)<br/>PUT · DELETE /conventions/:id"| API
   CTX -->|"GET /repos/:id/context · POST /repos/:id/context/reindex · /repos/:id/context/document?path="| API
   SETTINGS -->|"/settings · /providers"| API
+  MACFG -->|"GET /agents · /agents/run-estimates · /repos/:id/pulls<br/>POST /pulls/:id/review {agentIds}"| API
+  MARES -->|"GET /multi-agent-runs/:id (polls every 2 s while running)<br/>POST /multi-agent-runs/:id/cancel · POST /pulls/:id/review {agentIds, retryOf}<br/>POST /findings/:id/(accept|dismiss) · POST /findings/:id/eval-case"| API
 ```
 
 The eval hooks are in `src/lib/hooks/eval.ts` (header lists every route). The Evals tab keeps the selected case
 in `?case=<id>` (`AgentEditor/_components/EvalsTab`). The FindingCard action "Turn into eval case"
-(`FindingCard/_components/EvalCaseAction`) calls `POST /findings/:id/eval-case`, is disabled until the finding is
+(`src/components/finding-card/_components/EvalCaseAction`) calls `POST /findings/:id/eval-case`, is disabled until the finding is
 accepted or dismissed, is hidden when the review has no agent, and links to `/agents/:id?tab=evals&case=<id>`
 after creation. While a run is `running` the eval pages refetch every 3 s and stop in a terminal status. Server
 side: `../server/src/modules/eval/README.md`.
+
+## Multi-agent review
+
+SPEC-06; server side: [`../server/README.md`](../server/README.md#multi-agent-review-non-obvious). Strings are in
+`messages/en/runs.json` (`configure.*`, results) and `prReview.json`; hooks in `src/lib/hooks/multi-agent.ts`.
+
+| Surface | Route / place | Hooks and API |
+|---|---|---|
+| Configure run (`multi-agent/_components/ConfigureRun`) | `/repos/:repoId/multi-agent`, prefilled by `?pr=<number>` and `?agents=` | `usePulls`, `useAgents`, `useRunEstimates` (`GET /agents/run-estimates`), `useRunReview` (`POST /pulls/:id/review` with `agentIds`). With no agents it shows the no-agents empty state (`configure.noAgents`) |
+| Results (`multi-agent/[runId]/_components/MultiAgentResults`) | `/repos/:repoId/multi-agent/:runId`; `?view=tabs` selects Tabs, anything else is Columns | `useMultiAgentRun` (`GET /multi-agent-runs/:id`, polls every 2 s while `running`), `useCancelMultiAgentRun` ("Cancel all"), `useRunReview` with `retryOf` ("Retry failed agents"). Columns and Tabs views, `AgentDisagreements` groups, `AlsoFlaggedBy` per finding |
+| PR page Run review dropdown (`pulls/[number]/_components/RunReviewDropdown`) | PR detail header | `useRunEstimates`, `useRunReview`; always sends `agentIds`: one agent stays on the PR page, two or more navigate to the results page; a "Configure run" item opens `/repos/:repoId/multi-agent?pr=<number>` |
+| Run history | PR detail, Agent runs tab (`RunHistory`) | `GET /pulls/:id/runs` rows carry `multi_agent_run_id` |
+
+`GET /pulls/:id/multi-agent-runs` has no client hook yet. The sidebar entry "Multi-Agent Review" is highlighted for
+any path containing `/multi-agent` (`app-shell/helpers.ts`).
+
+Components shared by the PR page and the results page were promoted out of the PR route: `FindingCard`
+(`src/components/finding-card/`, with `EvalCaseAction`) and `RunTraceDrawer` (`src/components/run-trace-drawer/`).
+Both are in the showcase (`src/components/showcase`, `RunsShowcase.tsx`).
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated

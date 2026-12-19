@@ -1,6 +1,58 @@
 import type { CSSProperties } from "react";
 
-/** Co-located styles for RunReviewDropdown. This component renders only library
-   primitives (Button/Dropdown) and has no inline styles; the map is kept for
-   convention parity and future use. */
-export const s = {} satisfies Record<string, CSSProperties>;
+/** Co-located styles for RunReviewDropdown. */
+export const s = {
+  root: { position: "relative", display: "inline-block" },
+  panel: {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    right: 0,
+    zIndex: 50,
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+    padding: 10,
+    borderRadius: 8,
+    border: "1px solid var(--border-strong)",
+    background: "var(--bg-elevated)",
+    boxShadow: "0 6px 24px rgba(0,0,0,0.3)",
+  },
+  header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  title: { fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" },
+  link: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    cursor: "pointer",
+    fontSize: 12,
+    fontWeight: 500,
+    color: "var(--accent)",
+  },
+  list: { display: "flex", flexDirection: "column", gap: 2, margin: 0, padding: 0, listStyle: "none" },
+  row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "5px 2px" },
+  estimate: { fontSize: 12, color: "var(--text-muted)", flexShrink: 0 },
+  warn: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    fontSize: 12,
+    color: "var(--text-secondary)",
+  },
+  hint: { fontSize: 12, color: "var(--text-muted)" },
+  footer: { display: "flex", flexDirection: "column", gap: 6 },
+  menuItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    width: "100%",
+    padding: "6px 4px",
+    border: "none",
+    borderRadius: 6,
+    background: "transparent",
+    color: "var(--text-secondary)",
+    fontSize: 13,
+    fontWeight: 500,
+    textAlign: "left",
+    cursor: "pointer",
+  },
+} satisfies Record<string, CSSProperties>;

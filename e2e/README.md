@@ -35,7 +35,7 @@ A spec lives in `specs/NN-name.flow.json`:
 Flows target **read-only seeded data** (the demo repo `acme/payments-api`, PR
 #482, the seeded agents), so nothing triggers a model call.
 
-> **Precondition: a freshly-seeded DB.** Flows `02`, `04`, `05` and `10` follow the home redirect to
+> **Precondition: a freshly-seeded DB.** Flows `02`, `04`, `05`, `10` and `11` follow the home redirect to
 > the *first* repo, so it assumes the seeded demo repo is the only one. CI
 > guarantees this — `e2e-web.yml` brings up an empty Postgres and seeds it.
 > Your local dev DB usually has other imported repos, so running `npm test`
@@ -66,7 +66,7 @@ npm i -g agent-browser && agent-browser install
 
 The isolated Postgres is ephemeral (no persistent volume), so it's empty every
 run and the seeded demo repo `acme/payments-api` is the only one — which is
-exactly what flows 02/04/05/10 need.
+exactly what flows 02/04/05/10/11 need.
 
 ### Against your own running stack
 
@@ -106,3 +106,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `08-skills` | `/skills` → redirect to the first skill's editor (Preview) → pick a skill in the list → Config (linked agent) → Stats → Versions → Add skill → community search drawer (no search typed) |
 | `09-conventions` | PR list → sidebar Conventions → `/repos/<id>/conventions` empty state + Run extraction (no scan) |
 | `10-pr-brief-empty` | PR list → open PR #482 via its title link → Overview "PR Brief" region empty state + "Generate brief" button (hover only, no generation) |
+| `11-multi-agent-review` | PR list → sidebar "Multi-Agent Review" → `/repos/<id>/multi-agent` Configure run → "Pick a pull request first" hint → select seeded PR #482 → four seeded agent cards → "Run multi-agent review (4)" button (hover only, never clicked: no review starts, no model call). Needs the Multi-Agent Review screens, so it runs only on a branch that has them (via `./scripts/e2e.sh`) |

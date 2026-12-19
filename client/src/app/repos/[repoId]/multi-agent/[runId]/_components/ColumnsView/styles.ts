@@ -1,0 +1,63 @@
+import type { CSSProperties } from "react";
+import { COLUMN_MIN_WIDTH } from "./constants";
+
+export const s = {
+  row: (scroll: boolean): CSSProperties => ({
+    display: "flex",
+    gap: 12,
+    alignItems: "stretch",
+    overflowX: scroll ? "auto" : "visible",
+  }),
+  column: {
+    position: "relative",
+    flex: 1,
+    minWidth: COLUMN_MIN_WIDTH,
+    display: "flex",
+    flexDirection: "column",
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    background: "var(--bg-surface)",
+  },
+  head: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    padding: 12,
+    borderBottom: "1px solid var(--border)",
+    fontSize: 12,
+    color: "var(--text-secondary)",
+  },
+  headTop: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  stats: { display: "flex", alignItems: "center", gap: 8 },
+  body: { flex: 1, padding: 12, display: "flex", flexDirection: "column", gap: 8 },
+  note: { fontSize: 12, color: "var(--text-secondary)", overflowWrap: "anywhere" },
+  mini: {
+    border: "1px solid var(--border)",
+    borderRadius: 6,
+    padding: 8,
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+    background: "var(--bg-primary)",
+  },
+  miniTitle: { fontSize: 13, fontWeight: 600, color: "var(--text-primary)", overflowWrap: "anywhere" },
+  miniLoc: { fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--text-muted)", overflowWrap: "anywhere" },
+  foot: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+    padding: "8px 12px",
+    borderTop: "1px solid var(--border)",
+    fontSize: 12,
+    color: "var(--text-secondary)",
+  },
+  link: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    color: "var(--accent)",
+    cursor: "pointer",
+    fontSize: 12,
+  },
+} satisfies Record<string, CSSProperties | ((...a: never[]) => CSSProperties)>;

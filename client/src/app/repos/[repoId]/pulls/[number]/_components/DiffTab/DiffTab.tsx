@@ -19,7 +19,7 @@ import {
 import { notify } from "@/lib/toast";
 import type { PrFile, SmartDiffRole } from "@devdigest/shared";
 import type { DiffTarget } from "../../_lib/diff-target";
-import { FindingCard } from "../FindingCard";
+import { FindingCard } from "@/components/finding-card";
 import { RoleGroupHeader } from "../RoleGroupHeader";
 import { COLLAPSED_ROLES, ROLE_LABEL_KEY } from "./constants";
 import { agentIdByFinding, diffFindings, groupFindingFiles, pickLatestReviewPerAgent, severityLabelKey } from "./helpers";

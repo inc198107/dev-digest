@@ -342,10 +342,21 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
   it('run all enabled agents reviews with each enabled agent', async () => {
     const app = await appWith(REVIEW_FIXTURE);
     const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+    /**
+     * SPEC-06 AC-9: `all: true` is capped at 8 enabled agents, and earlier tests in this
+     * file create more. Keep only the first 2 enabled agents so the request stays valid.
+     */
+    const enabled = await pg.handle.db
+      .select({ id: t.agents.id })
+      .from(t.agents)
+      .where(eq(t.agents.enabled, true));
+    for (const extra of enabled.slice(2)) {
+      await pg.handle.db.update(t.agents).set({ enabled: false }).where(eq(t.agents.id, extra.id));
+    }
     const body = (
       await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { all: true } })
     ).json();
-    // seed has 2 enabled agents; we may have created more above in this PR's ws.
+    // seed has 2 enabled agents; the rest were disabled above.
     expect(body.runs.length).toBeGreaterThanOrEqual(2);
     await app.close();
   });

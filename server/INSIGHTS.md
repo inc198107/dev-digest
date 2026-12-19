@@ -94,6 +94,7 @@
 - 2026-12-18 · `.it` tests that post `{ all: true }` (`test/reviews.it.test.ts`) · Disable every enabled agent beyond the first two before the request — `all: true` is capped at 8 (`too_many_agents`, 422, SPEC-06 AC-9) and earlier tests in the same file had created 7 extra agents, so the response had no `runs` and the test died with `TypeError … reading 'length'`.
 - 2026-12-18 · `test/helpers/runs.ts` `waitForPrRuns` · Wait on `multi_agent_runs.completed_at` when a test starts a second request on the same PR — it counts every terminal `agent_runs` row of the PR (`terminal.length >= expected`), so with the first run already finished it returns at once.
 - 2026-12-18 · multi-agent hermetic/`.it` assertions · Do not assert a mock LLM fixture's `score` (the score is recomputed from the findings: 65, not the fixture's 42) and assert the 422 validation envelope through `buildApp` — a bare Fastify answers schema errors with 400, the 422 mapping lives in `app.ts`.
+- 2026-12-19 · Export to CI Install (`src/adapters/github/ci-actions.ts`) · "GitHub refused the request" (403) on the last wizard step → the fine-grained PAT is read-only for the target repo; give it Contents, Workflows and Pull requests read+write plus Actions read, then retry Install. The wizard's Target check passes anyway because it only reads the repo, and the Settings hint (`client/messages/en/settings.json` `githubHint`) still lists Contents as read and omits Workflows.
 
 ## Session Notes
 <!-- Dated session summaries: what was done, what was learned. -->

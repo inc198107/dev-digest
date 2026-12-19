@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 /** Co-located styles of the multi-agent results page. */
 export const s = {
-  page: { display: "flex", flexDirection: "column", gap: 18, padding: "4px 0 40px" } satisfies CSSProperties,
+  page: { display: "flex", flexDirection: "column", gap: 18, padding: "24px 32px 44px" } satisfies CSSProperties,
   header: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
   titleRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } satisfies CSSProperties,
   title: { margin: 0, fontSize: 22, fontWeight: 700, color: "var(--text-primary)" } satisfies CSSProperties,
